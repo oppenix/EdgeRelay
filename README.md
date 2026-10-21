@@ -17,7 +17,10 @@
   <a href="#-monorepo-structure">Monorepo</a> •
   <a href="#-roadmap">Roadmap</a> •
   <a href="./edgerelay_architecture_spec.md">Full Architecture Spec</a> •
-  <a href="./IMPLEMENTATION_PLAN.md">Implementation Plan</a>
+  <a href="./IMPLEMENTATION_PLAN.md">Master Plan</a> •
+  <a href="./PREAM_PLAN.md">Pream's Plan</a> •
+  <a href="./JANARDHAN_PLAN.md">Janardhan's Plan</a> •
+  <a href="./COLLABORATION_TASKS.md">Team Tasks</a>
 </p>
 
 </div>

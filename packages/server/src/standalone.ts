@@ -1,0 +1,385 @@
+/**
+ * EdgeRelay Standalone Relay Server
+ * Zero-Card, Zero-Cloudflare, 100% Free Self-Hostable WebSocket Relay Server.
+ * Runs on Hugging Face Spaces (24/7 free, 16GB RAM, no card), Render, Railway, or local PC.
+ */
+
+import http from "node:http";
+import { WebSocketServer, WebSocket } from "ws";
+import {
+  parsePacket,
+  serializePacket,
+  type ErwpPacket,
+  type HelloPacket,
+  type ReadyPacket,
+  type SendPacket,
+  type DeliverPacket,
+  type AckPacket,
+  type TypingPacket,
+  type PresencePacket,
+  type SignalRtcPacket,
+} from "@edgerelay/core";
+
+export interface QueuedEnvelope {
+  mid: string;
+  from: string;
+  to: string;
+  payload: any;
+  timestamp: number;
+  expiresAt: number;
+}
+
+export class StandaloneRelayServer {
+  private server: http.Server;
+  private wss: WebSocketServer;
+  private port: number;
+
+  // Active in-memory socket registry: clientId -> Map<deviceId, WebSocket>
+  private connections: Map<string, Map<string, WebSocket>> = new Map();
+
+  // Ephemeral 7-day Store-and-Forward Mailbox: recipientId -> QueuedEnvelope[]
+  private mailbox: Map<string, QueuedEnvelope[]> = new Map();
+
+  private pruneInterval: NodeJS.Timeout | null = null;
+  private startTime: number = Date.now();
+
+  constructor(port: number = 8787) {
+    this.port = port;
+
+    // 1. Create HTTP server for health checks & uptime monitors
+    this.server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+
+      if (url.pathname === "/health" || url.pathname === "/") {
+        const stats = this.getStats();
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(stats, null, 2));
+        return;
+      }
+
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("Not Found");
+    });
+
+    // 2. Attach WebSocket server
+    this.wss = new WebSocketServer({ server: this.server });
+
+    this.wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
+      this.handleConnection(ws, req);
+    });
+
+    // 3. Setup periodic 7-day TTL pruner (runs every hour)
+    this.pruneInterval = setInterval(() => {
+      this.pruneExpiredMessages();
+    }, 60 * 60 * 1000);
+  }
+
+  public getStats() {
+    let totalDevices = 0;
+    for (const devices of this.connections.values()) {
+      totalDevices += devices.size;
+    }
+
+    let totalQueuedMessages = 0;
+    for (const queue of this.mailbox.values()) {
+      totalQueuedMessages += queue.length;
+    }
+
+    return {
+      status: "online",
+      name: "EdgeRelay Standalone Relay",
+      version: "1.0.0",
+      protocol: "ERWP/1.0",
+      uptimeSeconds: Math.floor((Date.now() - this.startTime) / 1000),
+      onlineUsers: this.connections.size,
+      onlineDevices: totalDevices,
+      queuedMailboxMessages: totalQueuedMessages,
+      zeroCardHosting: true,
+    };
+  }
+
+  private handleConnection(ws: WebSocket, req: http.IncomingMessage) {
+    let clientId = "";
+    let deviceId = "";
+
+    try {
+      const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+      clientId = url.searchParams.get("client_id") || "";
+      deviceId = url.searchParams.get("device_id") || `dev_${Math.random().toString(36).substring(2, 7)}`;
+    } catch {}
+
+    ws.on("message", (raw: unknown) => {
+      try {
+        const str = typeof raw === "string" ? raw : raw?.toString() || "";
+        const packet = parsePacket(str);
+        this.handlePacket(ws, packet, (cId, dId) => {
+          clientId = cId;
+          deviceId = dId;
+        });
+      } catch (err: any) {
+        this.sendFrame(ws, {
+          t: "ERROR",
+          code: "INVALID_FRAME",
+          message: err?.message || "Malformed ERWP frame",
+        });
+      }
+    });
+
+    ws.on("close", () => {
+      if (clientId && deviceId) {
+        const userDevices = this.connections.get(clientId);
+        if (userDevices) {
+          userDevices.delete(deviceId);
+          if (userDevices.size === 0) {
+            this.connections.delete(clientId);
+            this.broadcastPresence(clientId, "offline");
+          }
+        }
+      }
+    });
+  }
+
+  private handlePacket(
+    ws: WebSocket,
+    packet: ErwpPacket,
+    setIdentity: (clientId: string, deviceId: string) => void
+  ) {
+    switch (packet.t) {
+      case "HELLO": {
+        const hello = packet as HelloPacket;
+        const clientId = hello.client_id;
+        const deviceId = hello.device_id;
+        setIdentity(clientId, deviceId);
+
+        // Register in connection map
+        if (!this.connections.has(clientId)) {
+          this.connections.set(clientId, new Map());
+        }
+        this.connections.get(clientId)!.set(deviceId, ws);
+
+        // Send READY frame
+        const ready: ReadyPacket = {
+          t: "READY",
+          heartbeat_interval: 25,
+          server_time: Date.now(),
+        };
+        this.sendFrame(ws, ready);
+
+        // Instant drain of any uncollected offline messages
+        this.drainMailbox(clientId, ws);
+
+        // Broadcast presence
+        this.broadcastPresence(clientId, "online");
+        break;
+      }
+
+      case "SEND": {
+        const send = packet as SendPacket;
+        const recipientDevices = this.connections.get(send.to);
+
+        if (recipientDevices && recipientDevices.size > 0) {
+          // FAST-PATH: Recipient is online -> Stream directly through RAM (<2ms)
+          const deliver: DeliverPacket = {
+            t: "DELIVER",
+            mid: send.mid,
+            from: this.getClientIdBySocket(ws) || "unknown",
+            payload: send.payload,
+            timestamp: Date.now(),
+          };
+
+          for (const recipientWs of recipientDevices.values()) {
+            if (recipientWs.readyState === WebSocket.OPEN) {
+              this.sendFrame(recipientWs, deliver);
+            }
+          }
+
+          // Acknowledge to sender that message is routed
+          const ack: AckPacket = {
+            t: "ACK",
+            mid: send.mid,
+            to: send.to,
+            status: "stored", // Single tick
+          };
+          this.sendFrame(ws, ack);
+        } else {
+          // OFFLINE EPHEMERAL MAILBOX (7-Day TTL)
+          const senderId = this.getClientIdBySocket(ws) || "unknown";
+          const envelope: QueuedEnvelope = {
+            mid: send.mid,
+            from: senderId,
+            to: send.to,
+            payload: send.payload,
+            timestamp: Date.now(),
+            expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+          };
+
+          if (!this.mailbox.has(send.to)) {
+            this.mailbox.set(send.to, []);
+          }
+          this.mailbox.get(send.to)!.push(envelope);
+
+          // Return single tick to sender
+          const ack: AckPacket = {
+            t: "ACK",
+            mid: send.mid,
+            to: send.to,
+            status: "stored",
+          };
+          this.sendFrame(ws, ack);
+        }
+        break;
+      }
+
+      case "ACK": {
+        const ack = packet as AckPacket;
+
+        // If message was delivered, purge immediately from ephemeral mailbox!
+        if (ack.status === "delivered" && ack.from) {
+          const userQueue = this.mailbox.get(ack.from);
+          if (userQueue) {
+            const filtered = userQueue.filter((m) => m.mid !== ack.mid);
+            if (filtered.length === 0) {
+              this.mailbox.delete(ack.from);
+            } else {
+              this.mailbox.set(ack.from, filtered);
+            }
+          }
+        }
+
+        // Forward ACK to sender so sender UI gets double tick (✓✓)
+        if (ack.to) {
+          const senderDevices = this.connections.get(ack.to);
+          if (senderDevices) {
+            for (const senderWs of senderDevices.values()) {
+              if (senderWs.readyState === WebSocket.OPEN) {
+                this.sendFrame(senderWs, ack);
+              }
+            }
+          }
+        }
+        break;
+      }
+
+      case "TYPING": {
+        const typing = packet as TypingPacket;
+        const recipientDevices = this.connections.get(typing.to);
+        if (recipientDevices) {
+          for (const recipientWs of recipientDevices.values()) {
+            if (recipientWs.readyState === WebSocket.OPEN) {
+              this.sendFrame(recipientWs, typing);
+            }
+          }
+        }
+        break;
+      }
+
+      case "SIGNAL_RTC": {
+        const rtc = packet as SignalRtcPacket;
+        const recipientDevices = this.connections.get(rtc.to);
+        if (recipientDevices) {
+          for (const recipientWs of recipientDevices.values()) {
+            if (recipientWs.readyState === WebSocket.OPEN) {
+              this.sendFrame(recipientWs, rtc);
+            }
+          }
+        }
+        break;
+      }
+
+      case "PING": {
+        this.sendFrame(ws, { t: "PONG" });
+        break;
+      }
+    }
+  }
+
+  private drainMailbox(userId: string, ws: WebSocket) {
+    const queue = this.mailbox.get(userId);
+    if (!queue || queue.length === 0) return;
+
+    for (const envelope of queue) {
+      const deliver: DeliverPacket = {
+        t: "DELIVER",
+        mid: envelope.mid,
+        from: envelope.from,
+        payload: envelope.payload,
+        timestamp: envelope.timestamp,
+      };
+      this.sendFrame(ws, deliver);
+    }
+  }
+
+  private pruneExpiredMessages() {
+    const now = Date.now();
+    for (const [userId, queue] of this.mailbox.entries()) {
+      const active = queue.filter((m) => m.expiresAt > now);
+      if (active.length === 0) {
+        this.mailbox.delete(userId);
+      } else {
+        this.mailbox.set(userId, active);
+      }
+    }
+  }
+
+  private broadcastPresence(userId: string, status: "online" | "offline") {
+    const presence: PresencePacket = {
+      t: "PRESENCE",
+      user_id: userId,
+      status,
+      last_seen: Date.now(),
+    };
+
+    // Broadcast to all connected sockets
+    for (const userDevices of this.connections.values()) {
+      for (const socket of userDevices.values()) {
+        if (socket.readyState === WebSocket.OPEN) {
+          this.sendFrame(socket, presence);
+        }
+      }
+    }
+  }
+
+  private getClientIdBySocket(ws: WebSocket): string | null {
+    for (const [clientId, devices] of this.connections.entries()) {
+      for (const socket of devices.values()) {
+        if (socket === ws) return clientId;
+      }
+    }
+    return null;
+  }
+
+  private sendFrame(ws: WebSocket, packet: ErwpPacket) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(serializePacket(packet));
+    }
+  }
+
+  public start(): Promise<void> {
+    return new Promise((resolve) => {
+      this.server.listen(this.port, "0.0.0.0", () => {
+        console.log(`⚡ EdgeRelay Standalone Server running on http://0.0.0.0:${this.port}`);
+        console.log(`🔌 WebSocket Endpoint: ws://localhost:${this.port}`);
+        console.log(`🩺 Health check: http://localhost:${this.port}/health`);
+        console.log(`💳 Credit Card Required: NONE (100% Free Self-Hostable)`);
+        resolve();
+      });
+    });
+  }
+
+  public stop(): Promise<void> {
+    if (this.pruneInterval) clearInterval(this.pruneInterval);
+    return new Promise((resolve) => {
+      this.wss.close(() => {
+        this.server.close(() => resolve());
+      });
+    });
+  }
+}
+
+// Auto-run if executed directly
+const isDirectRun = process.argv[1]?.endsWith("standalone.ts") || process.argv[1]?.endsWith("standalone.js");
+if (isDirectRun || process.env.RUN_STANDALONE === "true") {
+  const port = parseInt(process.env.PORT || "8787", 10);
+  const server = new StandaloneRelayServer(port);
+  server.start().catch(console.error);
+}

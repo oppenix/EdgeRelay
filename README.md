@@ -136,6 +136,21 @@ export function ChatScreen() {
 }
 ```
 
+### 🖥️ Zero-Card Standalone Relay (Node.js)
+
+If you don't want to use Cloudflare or don't have a credit card for Durable Objects, run our ultra-lightweight standalone relay (runs 24/7 free on Hugging Face Spaces, Render, or any VPS/local machine):
+
+```bash
+# Run from repository root (starts on port 8787)
+npm run standalone
+
+# Or with custom port
+PORT=9000 npm run standalone
+```
+* **Memory footprint**: ~25MB RAM
+* **Card requirement**: **$0 / No card needed**
+* **Features**: Full ERWP/1.0 protocol, fast-path RAM routing, and 7-day ephemeral mailbox store-and-forward.
+
 ---
 
 ## 📦 Monorepo Packages

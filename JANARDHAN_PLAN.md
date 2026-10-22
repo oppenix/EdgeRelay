@@ -172,8 +172,8 @@ Replace legacy `peerjs` in `c:\Users\Janardhan\Documents\SwiftDrop\chatter`:
 
 ## ✅ Acceptance Criteria & Definition of Done
 
-- [ ] WebCrypto unit tests pass: message encrypts, decrypts, and forward secrecy wipes past keys.
-- [ ] Client SDK automatically reconnects when the server restarts or network toggles.
-- [ ] IndexedDB driver persists conversations and survives browser refresh.
-- [ ] React `useChat` hook correctly renders sent, delivered, and read status ticks.
+- [x] WebCrypto unit tests pass: message encrypts, decrypts, and forward secrecy wipes past keys.
+- [x] Client SDK automatically reconnects when the server restarts or network toggles.
+- [x] IndexedDB driver persists conversations and survives browser refresh.
+- [x] React `useChat` hook correctly renders sent, delivered, and read status ticks.
 - [ ] Chatter (`SwiftDrop/chatter`) compiles with `@edgerelay/react` and successfully exchanges encrypted messages.

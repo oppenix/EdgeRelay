@@ -51,7 +51,7 @@
 ## 🛡️ Janardhan's Tasks (`jana-work`)
 **Domain**: Cryptography, Client SDK, Local-First Storage, React Hooks & Chatter Integration.
 
-- [ ] **Task J1: WebCrypto End-to-End Cryptography Engine**
+- [x] **Task J1: WebCrypto End-to-End Cryptography Engine**
   - Build `@edgerelay/core/crypto`:
     - X25519 (ECDH) key pair generation and public key serialization.
     - HKDF key derivation functions.
@@ -59,19 +59,19 @@
     - Double Ratchet state machine (Forward Secrecy + Post-Compromise Security).
   - Unit tests verifying ratchet vectors, skipped message keys, and key healing.
 
-- [ ] **Task J2: Universal Client SDK (`@edgerelay/client`)**
+- [x] **Task J2: Universal Client SDK (`@edgerelay/client`)**
   - Build resilient WebSocket connection manager:
     - Auto-reconnect with exponential backoff and jitter.
     - Heartbeat keepalive (`ping/pong`).
     - Offline outbound queue (buffers outgoing messages if disconnected).
   - Session manager: device fingerprinting, key storage, and ratchet session state.
 
-- [ ] **Task J3: Local-First Storage Driver**
+- [x] **Task J3: Local-First Storage Driver**
   - Build storage adapter contract (`saveMessage`, `getMessages`, `saveRatchetState`, `loadRatchetState`).
   - Implement browser **IndexedDB** driver (saving complete chat history locally on device so server stores $0).
   - Implement in-memory fallback driver for tests and Node.js.
 
-- [ ] **Task J4: React SDK (`@edgerelay/react`)**
+- [x] **Task J4: React SDK (`@edgerelay/react`)**
   - Build `EdgeRelayProvider` (singleton client lifecycle context).
   - Create developer-friendly hooks:
     - `useEdgeRelay()`: connection status, latency, reconnect triggers.

@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EdgeRelay — Interactive E2EE Protocol Simulator & Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: rgba(18, 26, 43, 0.7);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --accent: #10b981;
+      --accent-glow: rgba(16, 185, 129, 0.2);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --bubble-out: #4338ca;
+      --bubble-in: #1e293b;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.1) 0px, transparent 50%);
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 20px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--card-border);
+      backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, #6366f1, #10b981);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+    }
+
+    .brand h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .brand span {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .header-badges {
+      display: flex;
+      gap: 12px;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--card-border);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    main {
+      flex: 1;
+      padding: 30px 40px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 380px;
+      gap: 24px;
+      max-width: 1700px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .chat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .chat-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      color: white;
+    }
+
+    .avatar.alice { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
+    .avatar.bob { background: linear-gradient(135deg, #06b6d4, #3b82f6); }
+
+    .user-details h3 {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .user-details span {
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    .status-toggle-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+
+    .status-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .status-toggle-btn.offline {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .message-pane {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 400px;
+      max-height: 520px;
+    }
+
+    .message {
+      max-width: 75%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.4;
+      position: relative;
+      word-break: break-word;
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.outgoing {
+      align-self: flex-end;
+      background: var(--bubble-out);
+      color: white;
+      border-bottom-right-radius: 2px;
+    }
+
+    .message.incoming {
+      align-self: flex-start;
+      background: var(--bubble-in);
+      border: 1px solid var(--card-border);
+      border-bottom-left-radius: 2px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      font-size: 11px;
+      opacity: 0.7;
+      margin-top: 4px;
+    }
+
+    .tick {
+      font-weight: 700;
+    }
+
+    .tick.delivered { color: #93c5fd; }
+    .tick.read { color: #38bdf8; }
+
+    .typing-bar {
+      height: 20px;
+      padding: 0 20px;
+      font-size: 12px;
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .input-bar {
+      padding: 14px 20px;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.01);
+    }
+
+    .input-bar input {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .input-bar input:focus {
+      border-color: var(--primary);
+    }
+
+    .send-btn {
+      background: var(--primary);
+      border: none;
+      color: white;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .send-btn:hover {
+      background: var(--primary-hover);
+    }
+
+    /* Protocol Inspector Pane */
+    .inspector-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .inspector-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .inspector-header h3 {
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .log-stream {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 580px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      animation: fadeIn 0.2s;
+    }
+
+    .log-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-block;
+      width: fit-content;
+    }
+
+    .log-tag.send { background: #312e81; color: #a5b4fc; }
+    .log-tag.deliver { background: #064e3b; color: #6ee7b7; }
+    .log-tag.ack { background: #0c4a6e; color: #7dd3fc; }
+    .log-tag.ratchet { background: #581c87; color: #d8b4fe; }
+
+    .log-cipher {
+      color: #94a3b8;
+      word-break: break-all;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">⚡</div>
+      <div>
+        <h1>EdgeRelay Protocol Engine</h1>
+        <span>ERWP/1.0 • Signal Double Ratchet • Zero-Knowledge Mailbox</span>
+      </div>
+    </div>
+    <div class="header-badges">
+      <div class="badge">
+        <div class="badge-dot"></div>
+        <span>Edge WebSocket: Hibernated</span>
+      </div>
+      <div class="badge">
+        <span style="color: var(--accent);">E2EE: Active</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Person A: Alice -->
+    <div class="chat-card">
+      <div class="chat-header">
+        <div class="user-info">
+          <div class="avatar alice">A</div>
+          <div class="user-details">
+            <h3>Alice</h3>
+            <span id="alice-status">Online (RAM Route)</span>
+          </div>
+        </div>
+        <button id="alice-toggle-btn" class="status-toggle-btn">Disconnect Alice</button>
+      </div>
+
+      <div class="message-pane" id="alice-messages"></div>
+      <div class="typing-bar" id="alice-typing"></div>
+
+      <div class="input-bar">
+        <input type="text" id="alice-input" placeholder="Type a message as Alice..." />
+        <button class="send-btn" id="alice-send-btn">Send</button>
+      </div>
+    </div>
+
+    <!-- Person B: Bob -->
+    <div class="chat-card">
+      <div class="chat-header">
+        <div class="user-info">
+          <div class="avatar bob">B</div>
+          <div class="user-details">
+            <h3>Bob</h3>
+            <span id="bob-status">Online (RAM Route)</span>
+          </div>
+        </div>
+        <button id="bob-toggle-btn" class="status-toggle-btn">Disconnect Bob</button>
+      </div>
+
+      <div class="message-pane" id="bob-messages"></div>
+      <div class="typing-bar" id="bob-typing"></div>
+
+      <div class="input-bar">
+        <input type="text" id="bob-input" placeholder="Type a message as Bob..." />
+        <button class="send-btn" id="bob-send-btn">Send</button>
+      </div>
+    </div>
+
+    <!-- Protocol & Encryption Inspector -->
+    <div class="inspector-card">
+      <div class="inspector-header">
+        <h3>🔍 Live Protocol Inspector</h3>
+        <span style="font-size: 11px; color: var(--text-muted);">Real-time stream</span>
+      </div>
+      <div class="log-stream" id="protocol-logs">
+        <div class="log-entry">
+          <span class="log-tag ratchet">INIT_RATCHET</span>
+          <div>X25519 Ephemeral key agreements established between Alice and Bob.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { DoubleRatchet, generateKeyPair } from "../packages/core/src/crypto/index.ts";
+
+    // Initialize mock relay & Double Ratchet clients
+    let aliceOnline = true;
+    let bobOnline = true;
+    const offlineMailbox = []; // Simulates Cloudflare Ephemeral Mailbox
+
+    const sharedSecret = crypto.getRandomValues(new Uint8Array(32));
+    const bobInitialKeys = await generateKeyPair();
+
+    let aliceRatchet = await DoubleRatchet.initAlice(sharedSecret, bobInitialKeys.publicKey);
+    let bobRatchet = await DoubleRatchet.initBob(sharedSecret, bobInitialKeys);
+
+    const logsContainer = document.getElementById("protocol-logs");
+    const aliceMessages = document.getElementById("alice-messages");
+    const bobMessages = document.getElementById("bob-messages");
+
+    function addLog(tag, typeClass, title, detail) {
+      const entry = document.createElement("div");
+      entry.className = "log-entry";
+      entry.innerHTML = `
+        <span class="log-tag ${typeClass}">${tag}</span>
+        <div style="font-weight: 500;">${title}</div>
+        <div class="log-cipher">${detail}</div>
+      `;
+      logsContainer.prepend(entry);
+    }
+
+    function renderMessage(container, text, isSelf, status = "stored", mid = "") {
+      const msg = document.createElement("div");
+      msg.className = `message ${isSelf ? 'outgoing' : 'incoming'}`;
+      if (mid) msg.dataset.mid = mid;
+
+      const tickStr = status === 'read' ? '✓✓' : status === 'delivered' ? '✓✓' : '✓';
+      const tickClass = status === 'read' ? 'read' : status === 'delivered' ? 'delivered' : '';
+
+      msg.innerHTML = `
+        <div>${text}</div>
+        <div class="msg-meta">
+          <span>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          ${isSelf ? `<span class="tick ${tickClass}">${tickStr}</span>` : ''}
+        </div>
+      `;
+      container.appendChild(msg);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function updateTick(container, mid, status) {
+      const msg = container.querySelector(`[data-mid="${mid}"]`);
+      if (msg) {
+        const tickSpan = msg.querySelector(".tick");
+        if (tickSpan) {
+          tickSpan.textContent = status === 'read' ? '✓✓' : status === 'delivered' ? '✓✓' : '✓';
+          tickSpan.className = `tick ${status}`;
+        }
+      }
+    }
+
+    // Alice Sends Message
+    async function aliceSend() {
+      const input = document.getElementById("alice-input");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+
+      const mid = "msg_" + Math.random().toString(36).substring(2, 8);
+      const envelope = await aliceRatchet.encrypt(text);
+
+      renderMessage(aliceMessages, text, true, "stored", mid);
+      addLog("SEND", "send", `Alice → Bob (${mid})`, `Cipher: ${envelope.ciphertext.substring(0, 36)}... [IV: ${envelope.iv}]`);
+
+      if (bobOnline) {
+        // Fast path: In-memory RAM routing
+        setTimeout(async () => {
+          const decrypted = await bobRatchet.decrypt(envelope);
+          renderMessage(bobMessages, decrypted, false);
+          addLog("DELIVER", "deliver", `Broker → Bob: Delivered in <12ms`, `Decrypted: "${decrypted}"`);
+
+          // Bob ACKs
+          updateTick(aliceMessages, mid, "delivered");
+          addLog("ACK", "ack", `Bob → Alice: Double Tick (✓✓)`, `Mid: ${mid} [Delivered]`);
+        }, 150);
+      } else {
+        // Bob offline: Drop into ephemeral mailbox
+        offlineMailbox.push({ to: "bob", mid, envelope });
+        addLog("MAILBOX", "ack", `Bob Offline → Ephemeral Mailbox (7-Day TTL)`, `Saved in DO ephemeral storage. 0 database reads.`);
+      }
+    }
+
+    // Bob Sends Message
+    async function bobSend() {
+      const input = document.getElementById("bob-input");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+
+      const mid = "msg_" + Math.random().toString(36).substring(2, 8);
+      const envelope = await bobRatchet.encrypt(text);
+
+      renderMessage(bobMessages, text, true, "stored", mid);
+      addLog("SEND", "send", `Bob → Alice (${mid})`, `Cipher: ${envelope.ciphertext.substring(0, 36)}... [IV: ${envelope.iv}]`);
+
+      if (aliceOnline) {
+        setTimeout(async () => {
+          const decrypted = await aliceRatchet.decrypt(envelope);
+          renderMessage(aliceMessages, decrypted, false);
+          addLog("DELIVER", "deliver", `Broker → Alice: Delivered in <10ms`, `Decrypted: "${decrypted}"`);
+
+          updateTick(bobMessages, mid, "delivered");
+          addLog("ACK", "ack", `Alice → Bob: Double Tick (✓✓)`, `Mid: ${mid} [Delivered]`);
+        }, 150);
+      } else {
+        offlineMailbox.push({ to: "alice", mid, envelope });
+      }
+    }
+
+    // Toggle Bob Online / Offline
+    const bobToggleBtn = document.getElementById("bob-toggle-btn");
+    bobToggleBtn.addEventListener("click", async () => {
+      bobOnline = !bobOnline;
+      const statusSpan = document.getElementById("bob-status");
+      if (bobOnline) {
+        bobToggleBtn.textContent = "Disconnect Bob";
+        bobToggleBtn.classList.remove("offline");
+        statusSpan.textContent = "Online (RAM Route)";
+        statusSpan.style.color = "var(--accent)";
+        addLog("HELLO", "ratchet", `Bob Reconnected: Draining Mailbox`, `Fetching uncollected envelopes...`);
+
+        // Drain mailbox
+        while (offlineMailbox.length > 0) {
+          const item = offlineMailbox.shift();
+          if (item.to === "bob") {
+            const decrypted = await bobRatchet.decrypt(item.envelope);
+            renderMessage(bobMessages, decrypted, false);
+            updateTick(aliceMessages, item.mid, "delivered");
+            addLog("PURGE", "ack", `Envelope ${item.mid} Purged from Mailbox`, `Zero permanent storage footprint.`);
+          }
+        }
+      } else {
+        bobToggleBtn.textContent = "Reconnect Bob";
+        bobToggleBtn.classList.add("offline");
+        statusSpan.textContent = "Offline (Simulating Closed App)";
+        statusSpan.style.color = "var(--danger)";
+        addLog("PRESENCE", "ack", `Bob Disconnected`, `Socket entered hibernation.`);
+      }
+    });
+
+    document.getElementById("alice-send-btn").addEventListener("click", aliceSend);
+    document.getElementById("bob-send-btn").addEventListener("click", bobSend);
+
+    document.getElementById("alice-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") aliceSend();
+    });
+    document.getElementById("bob-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") bobSend();
+    });
+  </script>
+</body>
+</html>

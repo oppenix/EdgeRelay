@@ -1,0 +1,25 @@
+{
+  "name": "@edgerelay/react",
+  "version": "1.0.0",
+  "description": "Declarative React hooks and context providers for EdgeRelay real-time messaging",
+  "type": "module",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.d.ts"
+    }
+  },
+  "dependencies": {
+    "@edgerelay/core": "*",
+    "@edgerelay/client": "*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "author": "EdgeRelay Contributors",
+  "license": "MIT"
+}

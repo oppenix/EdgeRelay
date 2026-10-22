@@ -1,9 +1,37 @@
 {
   "name": "@edgerelay/core",
-  "version": "0.1.0",
-  "description": "EdgeRelay ERWP/1.0 Shared Wire Protocol Frame Definitions and Cryptographic Primitives",
+  "version": "1.0.0",
+  "description": "Core protocol definitions (ERWP/1.0), wire framing, and Signal-grade WebCrypto Double Ratchet engine",
   "type": "module",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.d.ts"
+    },
+    "./protocol": {
+      "import": "./src/protocol/index.ts",
+      "types": "./src/protocol/index.d.ts"
+    },
+    "./crypto": {
+      "import": "./src/crypto/index.ts",
+      "types": "./src/crypto/index.d.ts"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "edgerelay",
+    "protocol",
+    "e2ee",
+    "double-ratchet",
+    "webcrypto",
+    "serverless",
+    "websocket"
+  ],
+  "author": "EdgeRelay Contributors",
   "license": "MIT"
 }

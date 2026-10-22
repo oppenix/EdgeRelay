@@ -1,16 +1,20 @@
 {
   "name": "edgerelay-monorepo",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "EdgeRelay: 100% Serverless Real-Time Messaging with WebSocket Hibernation & Signal-grade E2EE",
+  "description": "WhatsApp-speed, Signal-grade privacy, Pusher-simplicity — 100% serverless at $0/month",
+  "author": "EdgeRelay Contributors",
+  "license": "MIT",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples/*"
   ],
   "scripts": {
+    "test": "node --experimental-strip-types --test packages/*/test/*.test.js",
+    "test:core": "node --experimental-strip-types --test packages/core/test/*.test.js",
+    "test:server": "npm --workspace=@edgerelay/server run test",
     "dev:server": "npm --workspace=@edgerelay/server run dev",
     "deploy:server": "npm --workspace=@edgerelay/server run deploy",
-    "test": "npm --workspace=@edgerelay/server run test",
-    "typecheck": "npm --workspace=@edgerelay/server run typecheck"
-  },
-  "license": "MIT"
+    "typecheck:server": "npm --workspace=@edgerelay/server run typecheck"
+  }
 }

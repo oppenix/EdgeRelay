@@ -1,17 +1,13 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
-import { EdgeRelayClient, type ClientConfig, type ConnectionState, type StorageAdapter } from "@edgerelay/client";
+import { EdgeRelayClient, type ConnectionState, type StorageAdapter } from "@edgerelay/client";
 
 export interface EdgeRelayContextValue {
-  client: EdgeRelayClient | null;
+  client: EdgeRelayClient;
   connectionState: ConnectionState;
   clientId: string;
 }
 
-export const EdgeRelayContext = createContext<EdgeRelayContextValue>({
-  client: null,
-  connectionState: "disconnected",
-  clientId: "",
-});
+export const EdgeRelayContext = createContext<EdgeRelayContextValue | null>(null);
 
 export interface EdgeRelayProviderProps {
   endpoint: string;
@@ -46,11 +42,11 @@ export function EdgeRelayProvider({
   }, [endpoint, clientId, deviceId, token, storage]);
 
   useEffect(() => {
-    const unsub = client.onConnectionStateChange((state) => {
+    const unsub = client.onConnectionStateChange((state: ConnectionState) => {
       setConnectionState(state);
     });
 
-    client.connect().catch((err) => {
+    client.connect().catch((err: unknown) => {
       console.warn("[EdgeRelay:React] Connection failed on mount:", err);
     });
 
@@ -72,7 +68,7 @@ export function EdgeRelayProvider({
  */
 export function useEdgeRelay(): EdgeRelayContextValue {
   const ctx = useContext(EdgeRelayContext);
-  if (!ctx.client) {
+  if (!ctx) {
     throw new Error("useEdgeRelay must be used within an <EdgeRelayProvider />");
   }
   return ctx;

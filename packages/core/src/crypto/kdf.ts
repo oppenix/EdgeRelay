@@ -31,14 +31,14 @@ export async function hkdf(
   // 2. Import salt as HMAC key
   const saltKey = await s.importKey(
     "raw",
-    actualSalt,
+    actualSalt as BufferSource,
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
   );
 
   // 3. Extract: PRK = HMAC-Hash(salt, IKM)
-  const prk = await s.sign("HMAC", saltKey, ikm);
+  const prk = await s.sign("HMAC", saltKey, ikm as BufferSource);
 
   // 4. Import PRK as HMAC key for expansion
   const prkKey = await s.importKey(
@@ -62,7 +62,7 @@ export async function hkdf(
     input.set(infoBytes, prevBlock.length);
     input[input.length - 1] = i;
 
-    const block = await s.sign("HMAC", prkKey, input);
+    const block = await s.sign("HMAC", prkKey, input as BufferSource);
     prevBlock = new Uint8Array(block);
     okm.set(prevBlock, (i - 1) * hashLen);
   }

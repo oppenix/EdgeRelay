@@ -34,13 +34,13 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
 
     client.storage
       .getMessages(withUserId)
-      .then((history) => {
+      .then((history: StoredMessage[]) => {
         if (isMounted) {
           setMessages(history);
           setLoading(false);
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.error("[EdgeRelay:useChat] Failed to load local message history:", err);
         if (isMounted) setLoading(false);
       });
@@ -53,9 +53,9 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
   // 2. Subscribe to incoming messages and receipts
   useEffect(() => {
     // Listen for incoming or outbound messages
-    const unsubMsg = client.onMessage((newMsg) => {
+    const unsubMsg = client.onMessage((newMsg: StoredMessage) => {
       if (newMsg.conversationId === withUserId) {
-        setMessages((prev) => {
+        setMessages((prev: StoredMessage[]) => {
           // Prevent duplicates
           if (prev.some((m) => m.id === newMsg.id)) {
             return prev.map((m) => (m.id === newMsg.id ? newMsg : m));
@@ -67,7 +67,7 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
 
     // Listen for ACK receipt updates (single tick -> double tick -> blue tick)
     const unsubAck = client.onAck((ack) => {
-      setMessages((prev) =>
+      setMessages((prev: StoredMessage[]) =>
         prev.map((m) => (m.id === ack.mid ? { ...m, status: ack.status } : m))
       );
     });
@@ -118,7 +118,7 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
   const markAsRead = useCallback(
     async (messageId: string) => {
       await client.markAsRead(messageId, withUserId);
-      setMessages((prev) =>
+      setMessages((prev: StoredMessage[]) =>
         prev.map((m) => (m.id === messageId ? { ...m, status: "read" } : m))
       );
     },

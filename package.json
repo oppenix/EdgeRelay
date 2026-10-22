@@ -15,6 +15,11 @@
     "test:server": "npm --workspace=@edgerelay/server run test",
     "dev:server": "npm --workspace=@edgerelay/server run dev",
     "deploy:server": "npm --workspace=@edgerelay/server run deploy",
+    "typecheck": "npm run typecheck:server && npx tsc --noEmit -p packages/core && npx tsc --noEmit -p packages/client && npx tsc --noEmit -p packages/react",
     "typecheck:server": "npm --workspace=@edgerelay/server run typecheck"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0"
   }
 }

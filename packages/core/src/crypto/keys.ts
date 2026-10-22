@@ -72,7 +72,7 @@ export async function importPublicKey(base64Spki: string): Promise<CryptoKey> {
   const buffer = base64ToBuffer(base64Spki);
   return await s.importKey(
     "spki",
-    buffer,
+    buffer as BufferSource,
     { name: "ECDH", namedCurve: "P-256" },
     true,
     []
@@ -96,7 +96,7 @@ export async function importPrivateKey(base64Pkcs8: string): Promise<CryptoKey> 
   const buffer = base64ToBuffer(base64Pkcs8);
   return await s.importKey(
     "pkcs8",
-    buffer,
+    buffer as BufferSource,
     { name: "ECDH", namedCurve: "P-256" },
     true,
     ["deriveKey", "deriveBits"]

@@ -91,18 +91,19 @@ export class ConnectionManager {
         throw new Error("WebSocket constructor not available in environment");
       }
 
-      this.ws = new WsClass(url.toString());
+      const ws = new WsClass(url.toString());
+      this.ws = ws;
 
-      this.ws.onopen = () => {
+      ws.onopen = () => {
         this.retryAttempt = 0;
         this.sendHello();
       };
 
-      this.ws.onmessage = (event: MessageEvent) => {
+      ws.onmessage = (event: MessageEvent) => {
         this.handleRawMessage(event.data);
       };
 
-      this.ws.onclose = () => {
+      ws.onclose = () => {
         if (!this.isExplicitlyClosed) {
           this.scheduleReconnect();
         } else {
@@ -110,7 +111,7 @@ export class ConnectionManager {
         }
       };
 
-      this.ws.onerror = (err) => {
+      ws.onerror = (err: any) => {
         console.warn("[EdgeRelay:Socket] WebSocket error:", err);
       };
     } catch (e) {

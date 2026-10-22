@@ -23,7 +23,7 @@ export async function importAesKey(rawBytes: Uint8Array): Promise<CryptoKey> {
   const s = getSubtle();
   return await s.importKey(
     "raw",
-    rawBytes,
+    rawBytes as BufferSource,
     { name: "AES-GCM" },
     false,
     ["encrypt", "decrypt"]
@@ -46,7 +46,7 @@ export async function encryptAesGcm(
   const encoded = new TextEncoder().encode(plaintext);
 
   const encryptedBuffer = await s.encrypt(
-    { name: "AES-GCM", iv },
+    { name: "AES-GCM", iv: iv as BufferSource },
     key,
     encoded
   );
@@ -71,9 +71,9 @@ export async function decryptAesGcm(
   const ciphertext = base64ToBuffer(ciphertextBase64);
 
   const decryptedBuffer = await s.decrypt(
-    { name: "AES-GCM", iv },
+    { name: "AES-GCM", iv: iv as BufferSource },
     key,
-    ciphertext
+    ciphertext as BufferSource
   );
 
   return new TextDecoder().decode(decryptedBuffer);

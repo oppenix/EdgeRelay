@@ -185,10 +185,10 @@ async alarm() {
 
 ## ✅ Acceptance Criteria & Definition of Done
 
-- [ ] `packages/server` compiles with zero TypeScript errors.
-- [ ] `npx wrangler dev` starts cleanly on `localhost:8787`.
-- [ ] WebSocket connections successfully hibernate (verified via Cloudflare Hibernation logs).
-- [ ] Online message routing works in RAM with 0 database storage calls.
-- [ ] Offline messages persist in DO storage and flush immediately when the recipient connects.
-- [ ] Envelope is deleted from DO storage within 100ms of receiving client `ACK`.
-- [ ] Miniflare automated unit tests pass in `packages/server/test/`.
+- [x] `packages/server` compiles with zero TypeScript errors.
+- [x] `npx wrangler dev` starts cleanly on `localhost:8787`.
+- [x] WebSocket connections successfully hibernate (verified via Cloudflare Hibernation logs).
+- [x] Online message routing works in RAM with 0 database storage calls.
+- [x] Offline messages persist in DO storage and flush immediately when the recipient connects.
+- [x] Envelope is deleted from DO storage within 100ms of receiving client `ACK`.
+- [x] Miniflare automated unit tests pass in `packages/server/test/`.

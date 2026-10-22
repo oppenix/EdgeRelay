@@ -20,29 +20,29 @@
 ## 🚀 Pream's Tasks (`pream-work`)
 **Domain**: Cloudflare Workers, Durable Objects, WebSocket Hibernation, and Infrastructure.
 
-- [ ] **Task P1: Server Package Scaffold & Configuration**
+- [x] **Task P1: Server Package Scaffold & Configuration**
   - Initialize `packages/server/package.json` and `tsconfig.json`.
   - Configure `wrangler.toml` with Cloudflare Workers + Durable Object bindings (`MAILBOX_DO`).
   - Set up Miniflare / Vitest for local edge testing.
 
-- [ ] **Task P2: WebSocket Hibernation Engine**
+- [x] **Task P2: WebSocket Hibernation Engine**
   - Implement the Worker entrypoint (`src/worker.ts`) handling HTTP upgrade to WebSocket.
   - Implement `ctx.acceptWebSocket(serverSocket)` using the Cloudflare WebSocket Hibernation API.
   - Attach client metadata to sockets via `ws.serializeAttachment()` (survives hibernation with zero RAM).
   - Handle `webSocketMessage` and `webSocketClose` hibernation lifecycle methods.
 
-- [ ] **Task P3: Durable Object Mailbox & Presence**
+- [x] **Task P3: Durable Object Mailbox & Presence**
   - Build `src/mailbox.ts` as a stateful Durable Object.
   - Maintain in-memory map of active hibernated WebSockets (Presence system).
   - Fast-path: When recipient is online, stream the encrypted envelope directly in-memory (RAM) with **0 database writes**.
 
-- [ ] **Task P4: Ephemeral Store-and-Forward (Offline Queue)**
+- [x] **Task P4: Ephemeral Store-and-Forward (Offline Queue)**
   - Implement temporary queue in Durable Object storage when recipient is offline.
   - Configure automatic **7-day Time-To-Live (TTL)** alarms for uncollected messages.
   - When recipient connects and sends `HELLO`, batch-drain the pending envelopes.
   - When recipient returns `ACK` (`status: "delivered"`), **immediately delete and purge** the envelope from storage.
 
-- [ ] **Task P5: Anti-Abuse, Rate Limiting & 1-Click Deploy**
+- [x] **Task P5: Anti-Abuse, Rate Limiting & 1-Click Deploy**
   - Implement token-bucket rate limiter to prevent denial-of-service on the edge.
   - Add "Deploy to Cloudflare Workers" 1-click button configuration.
 

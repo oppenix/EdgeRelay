@@ -15,6 +15,8 @@
     "test:server": "npm --workspace=@edgerelay/server run test",
     "dev:server": "npm --workspace=@edgerelay/server run dev",
     "deploy:server": "npm --workspace=@edgerelay/server run deploy",
+    "build:demo": "npx esbuild examples/web-demo/app.ts --bundle --outfile=examples/web-demo/bundle.js --format=esm",
+    "demo": "npm run build:demo && npx serve examples/web-demo",
     "typecheck": "npm run typecheck:server && npx tsc --noEmit -p packages/core && npx tsc --noEmit -p packages/client && npx tsc --noEmit -p packages/react",
     "typecheck:server": "npm --workspace=@edgerelay/server run typecheck"
   },

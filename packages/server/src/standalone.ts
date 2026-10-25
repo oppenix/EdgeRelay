@@ -5,6 +5,9 @@
  */
 
 import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import {
   parsePacket,
@@ -18,7 +21,11 @@ import {
   type TypingPacket,
   type PresencePacket,
   type SignalRtcPacket,
-} from "@edgerelay/core";
+} from "../../core/src/index.ts";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const WEB_DEMO_DIR = path.resolve(__dirname, "../../../examples/web-demo");
 
 export interface QueuedEnvelope {
   mid: string;
@@ -43,18 +50,36 @@ export class StandaloneRelayServer {
   private pruneInterval: NodeJS.Timeout | null = null;
   private startTime: number = Date.now();
 
-  constructor(port: number = 8787) {
+  constructor(port: number = 3000) {
     this.port = port;
 
-    // 1. Create HTTP server for health checks & uptime monitors
+    // 1. Create HTTP server for web demo & health checks
     this.server = http.createServer((req, res) => {
       const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
-      if (url.pathname === "/health" || url.pathname === "/") {
+      if (url.pathname === "/health") {
         const stats = this.getStats();
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(stats, null, 2));
         return;
+      }
+
+      if (url.pathname === "/" || url.pathname === "/index.html") {
+        const htmlPath = path.join(WEB_DEMO_DIR, "index.html");
+        if (fs.existsSync(htmlPath)) {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(fs.readFileSync(htmlPath));
+          return;
+        }
+      }
+
+      if (url.pathname === "/bundle.js") {
+        const jsPath = path.join(WEB_DEMO_DIR, "bundle.js");
+        if (fs.existsSync(jsPath)) {
+          res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+          res.end(fs.readFileSync(jsPath));
+          return;
+        }
       }
 
       res.writeHead(404, { "Content-Type": "text/plain" });
@@ -232,27 +257,32 @@ export class StandaloneRelayServer {
 
       case "ACK": {
         const ack = packet as AckPacket;
+        const ackSenderId = ack.from || this.getClientIdBySocket(ws) || undefined;
 
-        // If message was delivered, purge immediately from ephemeral mailbox!
-        if (ack.status === "delivered" && ack.from) {
-          const userQueue = this.mailbox.get(ack.from);
+        // If message was delivered or read, purge immediately from ephemeral mailbox!
+        if ((ack.status === "delivered" || ack.status === "read") && ackSenderId) {
+          const userQueue = this.mailbox.get(ackSenderId);
           if (userQueue) {
             const filtered = userQueue.filter((m) => m.mid !== ack.mid);
             if (filtered.length === 0) {
-              this.mailbox.delete(ack.from);
+              this.mailbox.delete(ackSenderId);
             } else {
-              this.mailbox.set(ack.from, filtered);
+              this.mailbox.set(ackSenderId, filtered);
             }
           }
         }
 
-        // Forward ACK to sender so sender UI gets double tick (✓✓)
+        // Forward ACK to sender so sender UI gets double/blue tick (✓✓)
         if (ack.to) {
           const senderDevices = this.connections.get(ack.to);
           if (senderDevices) {
+            const outboundAck: AckPacket = {
+              ...ack,
+              from: ackSenderId,
+            };
             for (const senderWs of senderDevices.values()) {
               if (senderWs.readyState === WebSocket.OPEN) {
-                this.sendFrame(senderWs, ack);
+                this.sendFrame(senderWs, outboundAck);
               }
             }
           }
@@ -262,11 +292,16 @@ export class StandaloneRelayServer {
 
       case "TYPING": {
         const typing = packet as TypingPacket;
+        const senderId = typing.from || this.getClientIdBySocket(ws) || undefined;
         const recipientDevices = this.connections.get(typing.to);
         if (recipientDevices) {
+          const outboundTyping: TypingPacket = {
+            ...typing,
+            from: senderId,
+          };
           for (const recipientWs of recipientDevices.values()) {
             if (recipientWs.readyState === WebSocket.OPEN) {
-              this.sendFrame(recipientWs, typing);
+              this.sendFrame(recipientWs, outboundTyping);
             }
           }
         }
@@ -275,13 +310,43 @@ export class StandaloneRelayServer {
 
       case "SIGNAL_RTC": {
         const rtc = packet as SignalRtcPacket;
+        const senderId = rtc.from || this.getClientIdBySocket(ws) || undefined;
         const recipientDevices = this.connections.get(rtc.to);
         if (recipientDevices) {
+          const outboundRtc: SignalRtcPacket = {
+            ...rtc,
+            from: senderId,
+          };
           for (const recipientWs of recipientDevices.values()) {
             if (recipientWs.readyState === WebSocket.OPEN) {
-              this.sendFrame(recipientWs, rtc);
+              this.sendFrame(recipientWs, outboundRtc);
             }
           }
+        }
+        break;
+      }
+
+      case "PRESENCE": {
+        const pres = packet as PresencePacket;
+        if (Array.isArray(pres.user_ids)) {
+          const onlineMap: Record<string, boolean> = {};
+          for (const uid of pres.user_ids) {
+            const devMap = this.connections.get(uid);
+            const isOnline = Boolean(devMap && devMap.size > 0);
+            onlineMap[uid] = isOnline;
+            this.sendFrame(ws, {
+              t: "PRESENCE",
+              user_id: uid,
+              status: isOnline ? "online" : "offline",
+              last_seen: Date.now(),
+            });
+          }
+          this.sendFrame(ws, {
+            t: "PRESENCE",
+            action: pres.action || "query",
+            online: onlineMap,
+            last_seen: Date.now(),
+          });
         }
         break;
       }
@@ -379,7 +444,7 @@ export class StandaloneRelayServer {
 // Auto-run if executed directly
 const isDirectRun = process.argv[1]?.endsWith("standalone.ts") || process.argv[1]?.endsWith("standalone.js");
 if (isDirectRun || process.env.RUN_STANDALONE === "true") {
-  const port = parseInt(process.env.PORT || "8787", 10);
+  const port = parseInt(process.env.PORT || "3000", 10);
   const server = new StandaloneRelayServer(port);
   server.start().catch(console.error);
 }

@@ -3,7 +3,7 @@ import {
   parsePacket,
   type ErwpPacket,
   type HelloPacket,
-} from "@edgerelay/core";
+} from "../../core/src/index.ts";
 
 export type ConnectionState = "disconnected" | "connecting" | "connected" | "reconnecting";
 

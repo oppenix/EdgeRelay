@@ -67,6 +67,7 @@ export interface DeliverPacket {
   ephemeral?: boolean;
   payload: EncryptedPayload | string;
   created_at: number;
+  timestamp?: number;
   offline_queued?: boolean;
 }
 
@@ -91,7 +92,7 @@ export interface SignalRtcPacket {
   to: string;
   from?: string;
   sid: string;
-  signal_type: "offer" | "answer" | "ice-candidate" | "hangup";
+  signal_type: "offer" | "answer" | "candidate" | "ice-candidate" | "hangup";
   data: unknown;
 }
 

@@ -1,42 +1,51 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useEdgeRelay } from "./EdgeRelayContext.tsx";
-import type { StoredMessage } from "@edgerelay/client";
+import type { StoredMessage, ConnectionState } from "../../client/src/index.ts";
+import type { SafetyFingerprint } from "../../core/src/index.ts";
 
 export interface UseChatOptions {
   withUserId: string;
 }
 
+export type SendMessageInput = string | { text: string };
+
 export interface UseChatReturn {
   messages: StoredMessage[];
-  sendMessage: (text: string) => Promise<StoredMessage>;
+  sendMessage: (input: SendMessageInput) => Promise<StoredMessage>;
+  status: ConnectionState;
   isTyping: boolean;
   sendTyping: (isTyping: boolean) => void;
   markAsRead: (messageId: string) => Promise<void>;
+  safetyFingerprint: SafetyFingerprint | null;
   loading: boolean;
 }
 
 /**
  * High-Level Conversational Hook for 1:1 E2EE Chat
  * Features: Local-first IndexedDB loading, live encrypted message streaming,
- * typing indicators, and delivery ticks (✓, ✓✓, ✓✓ Read).
+ * typing indicators, delivery ticks (✓, ✓✓, ✓✓ Read), and safety fingerprints.
  */
 export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
-  const { client } = useEdgeRelay();
+  const { client, connectionState } = useEdgeRelay();
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [isTyping, setIsTyping] = useState(false);
+  const [safetyFingerprint, setSafetyFingerprint] = useState<SafetyFingerprint | null>(null);
   const [loading, setLoading] = useState(true);
   const typingTimeoutRef = useRef<any>(null);
 
-  // 1. Load initial history from local device storage
+  // 1. Load initial history & safety fingerprint from local device storage
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
 
-    client.storage
-      .getMessages(withUserId)
-      .then((history: StoredMessage[]) => {
+    Promise.all([
+      client.storage.getMessages(withUserId),
+      client.getSafetyFingerprint(withUserId).catch(() => null),
+    ])
+      .then(([history, fp]) => {
         if (isMounted) {
           setMessages(history);
+          setSafetyFingerprint(fp);
           setLoading(false);
         }
       })
@@ -52,11 +61,9 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
 
   // 2. Subscribe to incoming messages and receipts
   useEffect(() => {
-    // Listen for incoming or outbound messages
     const unsubMsg = client.onMessage((newMsg: StoredMessage) => {
       if (newMsg.conversationId === withUserId) {
         setMessages((prev: StoredMessage[]) => {
-          // Prevent duplicates
           if (prev.some((m) => m.id === newMsg.id)) {
             return prev.map((m) => (m.id === newMsg.id ? newMsg : m));
           }
@@ -65,19 +72,16 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
       }
     });
 
-    // Listen for ACK receipt updates (single tick -> double tick -> blue tick)
     const unsubAck = client.onAck((ack) => {
       setMessages((prev: StoredMessage[]) =>
         prev.map((m) => (m.id === ack.mid ? { ...m, status: ack.status } : m))
       );
     });
 
-    // Listen for typing events from peer
     const unsubTyping = client.onTyping((event) => {
       if (event.from === withUserId) {
         setIsTyping(event.isTyping);
 
-        // Auto-clear typing after 3 seconds of silence
         if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
         if (event.isTyping) {
           typingTimeoutRef.current = setTimeout(() => {
@@ -95,13 +99,14 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
     };
   }, [client, withUserId]);
 
-  // 3. Send message helper
+  // 3. Send message helper (supports string or { text: string })
   const sendMessage = useCallback(
-    async (text: string): Promise<StoredMessage> => {
-      if (!text.trim()) {
+    async (input: SendMessageInput): Promise<StoredMessage> => {
+      const rawText = typeof input === "string" ? input : input?.text || "";
+      if (!rawText.trim()) {
         throw new Error("Message text cannot be empty.");
       }
-      return await client.sendMessage(withUserId, text.trim());
+      return await client.sendMessage(withUserId, rawText.trim());
     },
     [client, withUserId]
   );
@@ -128,9 +133,11 @@ export function useChat({ withUserId }: UseChatOptions): UseChatReturn {
   return {
     messages,
     sendMessage,
+    status: connectionState,
     isTyping,
     sendTyping,
     markAsRead,
+    safetyFingerprint,
     loading,
   };
 }

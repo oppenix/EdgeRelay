@@ -89,23 +89,27 @@ export interface TypingPacket {
 }
 
 /**
- * PRESENCE: Real-time peer status update.
+ * PRESENCE: Real-time peer status update or batch presence query.
  */
 export interface PresencePacket {
   t: "PRESENCE";
-  user_id: string;
-  status: "online" | "offline";
+  user_id?: string;
+  status?: "online" | "offline";
   last_seen?: number;
+  action?: "subscribe" | "query" | "update";
+  user_ids?: string[];
+  online?: Record<string, boolean>;
 }
 
 /**
- * SIGNAL_RTC: WebRTC opportunistic signaling payload (SDP offer/answer or ICE candidate).
+ * SIGNAL_RTC: WebRTC opportunistic signaling payload (SDP offer/answer, ICE candidate, or hangup).
  */
 export interface SignalRtcPacket {
   t: "SIGNAL_RTC";
   to: string;
   from?: string;
-  signal_type: "offer" | "answer" | "candidate";
+  sid?: string;
+  signal_type: "offer" | "answer" | "candidate" | "ice-candidate" | "hangup";
   data: unknown;
 }
 

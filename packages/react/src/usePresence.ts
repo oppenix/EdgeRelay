@@ -5,7 +5,7 @@ import { useEdgeRelay } from "./EdgeRelayContext.tsx";
  * Hook to track a peer's real-time online/offline presence status.
  */
 export function usePresence(userId: string): "online" | "offline" | "unknown" {
-  const { client } = useEdgeRelay();
+  const { client, connectionState } = useEdgeRelay();
   const [status, setStatus] = useState<"online" | "offline" | "unknown">("unknown");
 
   useEffect(() => {
@@ -15,10 +15,14 @@ export function usePresence(userId: string): "online" | "offline" | "unknown" {
       }
     });
 
+    if (connectionState === "connected" && userId) {
+      client.queryPresence([userId]);
+    }
+
     return () => {
       unsub();
     };
-  }, [client, userId]);
+  }, [client, connectionState, userId]);
 
   return status;
 }

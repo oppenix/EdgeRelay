@@ -7,6 +7,7 @@ import {
   encryptAesGcm,
   decryptAesGcm,
   DoubleRatchet,
+  generateSafetyFingerprint,
 } from "../src/crypto/index.ts";
 
 test("Crypto Keys - Key generation and export/import roundtrip", async () => {
@@ -34,16 +35,10 @@ test("AES-256-GCM - Authenticated Encrypt and Decrypt", async () => {
 });
 
 test("Double Ratchet - Full Conversation Exchange between Alice and Bob", async () => {
-  // Pre-shared root secret (e.g. established via X3DH or initial key agreement)
   const sharedSecret = crypto.getRandomValues(new Uint8Array(32));
-
-  // Bob generates his initial identity key pair
   const bobInitialKeys = await generateKeyPair();
 
-  // Alice initializes ratchet session with Bob's public key
   const alice = await DoubleRatchet.initAlice(sharedSecret, bobInitialKeys.publicKey);
-
-  // Bob initializes ratchet session with his key pair
   const bob = await DoubleRatchet.initBob(sharedSecret, bobInitialKeys);
 
   // 1. Alice sends message 1 to Bob
@@ -77,4 +72,31 @@ test("Double Ratchet - Full Conversation Exchange between Alice and Bob", async 
   const env5 = await aliceRehydrated.encrypt("Message 5: Persistent state survives reloads!");
   const msg5Bob = await bob.decrypt(env5);
   assert.equal(msg5Bob, "Message 5: Persistent state survives reloads!");
+});
+
+test("Double Ratchet - Pairwise Zero-Roundtrip Initialization (initPairwise)", async () => {
+  const sharedSecret = crypto.getRandomValues(new Uint8Array(32));
+  const alice = await DoubleRatchet.initPairwise(sharedSecret, "alice", "bob");
+  const bob = await DoubleRatchet.initPairwise(sharedSecret, "bob", "alice");
+
+  const envA = await alice.encrypt("Hello from Alice via initPairwise");
+  const decB = await bob.decrypt(envA);
+  assert.equal(decB, "Hello from Alice via initPairwise");
+
+  const envB = await bob.encrypt("Reply from Bob via initPairwise");
+  const decA = await alice.decrypt(envB);
+  assert.equal(decA, "Reply from Bob via initPairwise");
+});
+
+test("Safety Fingerprints - Deterministic 60-digit Safety Numbers", async () => {
+  const aliceKeys = await generateKeyPair();
+  const bobKeys = await generateKeyPair();
+
+  const fpAlice = await generateSafetyFingerprint("alice", aliceKeys.publicKey, "bob", bobKeys.publicKey);
+  const fpBob = await generateSafetyFingerprint("bob", bobKeys.publicKey, "alice", aliceKeys.publicKey);
+
+  assert.equal(fpAlice.numeric, fpBob.numeric);
+  assert.equal(fpAlice.hex, fpBob.hex);
+  assert.equal(fpAlice.blocks.length, 12);
+  assert.equal(fpAlice.numeric.replace(/\s+/g, "").length, 60);
 });

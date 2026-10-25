@@ -89,6 +89,44 @@ export class DoubleRatchet {
   }
 
   /**
+   * Initializes a deterministic pairwise Double Ratchet session between two peers
+   * sharing a root secret, allowing either peer to send the first message without
+   * requiring a centralized pre-key server roundtrip.
+   */
+  public static async initPairwise(
+    sharedSecret: Uint8Array,
+    localId: string,
+    peerId: string
+  ): Promise<DoubleRatchet> {
+    const localKeyPair = await generateKeyPair();
+    const pairLabel = [localId, peerId].sort().join(":");
+    const derived = await hkdf(
+      sharedSecret,
+      new TextEncoder().encode(pairLabel),
+      "EdgeRelay-PairwiseInit",
+      96
+    );
+
+    const rootKey = derived.slice(0, 32);
+    const chainFirst = derived.slice(32, 64);
+    const chainSecond = derived.slice(64, 96);
+
+    const isLocalFirst = localId <= peerId;
+    const ratchet = new DoubleRatchet(localKeyPair, rootKey);
+    ratchet.cks = isLocalFirst ? chainFirst : chainSecond;
+    ratchet.ckr = isLocalFirst ? chainSecond : chainFirst;
+
+    return ratchet;
+  }
+
+  /**
+   * Returns the local DH public key for this ratchet session.
+   */
+  public getPublicKey(): CryptoKey {
+    return this.dhs.publicKey;
+  }
+
+  /**
    * Encrypts a plaintext message into an EncryptedEnvelope.
    * Advances the sending chain key and updates message numbers.
    */
@@ -137,6 +175,12 @@ export class DoubleRatchet {
       const plaintext = await decryptAesGcm(envelope.ciphertext, envelope.iv, messageKey);
       messageKey.fill(0);
       return plaintext;
+    }
+
+    // If session was initialized via initPairwise (ckr already present, dhr is null),
+    // bind the peer's initial DH public key to the pre-established receiving chain.
+    if (!this.dhr && this.ckr) {
+      this.dhr = envelopeDhPub;
     }
 
     // If new remote public key received, perform DH Ratchet step

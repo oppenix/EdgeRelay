@@ -174,12 +174,13 @@ export function parseInboundPacket(
       if (
         signalType !== "offer" &&
         signalType !== "answer" &&
+        signalType !== "candidate" &&
         signalType !== "ice-candidate" &&
         signalType !== "hangup"
       ) {
         throw new PacketParseError(
           "INVALID_PACKET",
-          "SIGNAL_RTC requires valid 'signal_type' (offer | answer | ice-candidate | hangup)"
+          "SIGNAL_RTC requires valid 'signal_type' (offer | answer | candidate | ice-candidate | hangup)"
         );
       }
       return {

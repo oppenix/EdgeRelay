@@ -271,6 +271,7 @@ export class MailboxDurableObject implements DurableObject {
         ephemeral: packet.ephemeral,
         payload: packet.payload,
         created_at: createdAt,
+        timestamp: createdAt,
         offline_queued: false
       };
 
@@ -471,6 +472,7 @@ export class MailboxDurableObject implements DurableObject {
         ephemeral: envelope.ephemeral,
         payload: envelope.payload,
         created_at: envelope.createdAt,
+        timestamp: envelope.createdAt,
         offline_queued: true
       };
 

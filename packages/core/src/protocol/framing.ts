@@ -86,12 +86,18 @@ export function parsePacket(raw: string): ErwpPacket {
       if (typeof packet.mid !== "string" || typeof packet.from !== "string") {
         throw new ProtocolError("INVALID_DELIVER", "Invalid DELIVER frame fields");
       }
+      const ts =
+        typeof packet.timestamp === "number"
+          ? packet.timestamp
+          : typeof packet.created_at === "number"
+            ? packet.created_at
+            : Date.now();
       return {
         t: "DELIVER",
         mid: packet.mid,
         from: packet.from,
         payload: packet.payload as any,
-        timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
+        timestamp: ts,
       };
     }
 
@@ -99,7 +105,7 @@ export function parsePacket(raw: string): ErwpPacket {
       if (typeof packet.mid !== "string") {
         throw new ProtocolError("INVALID_ACK", "Missing 'mid' in ACK frame");
       }
-      const validStatuses = ["stored", "delivered", "read"];
+      const validStatuses = ["stored", "queued", "delivered", "read"];
       const status = packet.status as string;
       if (!validStatuses.includes(status)) {
         throw new ProtocolError("INVALID_ACK", `Unknown ACK status: ${status}`);
@@ -109,7 +115,7 @@ export function parsePacket(raw: string): ErwpPacket {
         mid: packet.mid,
         to: typeof packet.to === "string" ? packet.to : undefined,
         from: typeof packet.from === "string" ? packet.from : undefined,
-        status: status as "stored" | "delivered" | "read",
+        status: (status === "queued" ? "stored" : status) as "stored" | "delivered" | "read",
       };
     }
 
@@ -126,14 +132,17 @@ export function parsePacket(raw: string): ErwpPacket {
     }
 
     case "PRESENCE": {
-      if (typeof packet.user_id !== "string") {
-        throw new ProtocolError("INVALID_PRESENCE", "Missing 'user_id' in PRESENCE frame");
+      if (typeof packet.user_id !== "string" && !packet.online && !Array.isArray(packet.user_ids)) {
+        throw new ProtocolError("INVALID_PRESENCE", "Missing 'user_id' or 'online' in PRESENCE frame");
       }
       return {
         t: "PRESENCE",
-        user_id: packet.user_id,
-        status: packet.status === "online" ? "online" : "offline",
+        user_id: typeof packet.user_id === "string" ? packet.user_id : undefined,
+        status: packet.status === "online" ? "online" : packet.status === "offline" ? "offline" : undefined,
         last_seen: typeof packet.last_seen === "number" ? packet.last_seen : Date.now(),
+        action: packet.action as any,
+        user_ids: Array.isArray(packet.user_ids) ? (packet.user_ids as string[]) : undefined,
+        online: packet.online && typeof packet.online === "object" ? (packet.online as Record<string, boolean>) : undefined,
       };
     }
 
@@ -145,7 +154,8 @@ export function parsePacket(raw: string): ErwpPacket {
         t: "SIGNAL_RTC",
         to: packet.to,
         from: typeof packet.from === "string" ? packet.from : undefined,
-        signal_type: packet.signal_type as "offer" | "answer" | "candidate",
+        sid: typeof packet.sid === "string" ? packet.sid : "default",
+        signal_type: (packet.signal_type as "offer" | "answer" | "candidate" | "ice-candidate" | "hangup") || "offer",
         data: packet.data,
       };
     }

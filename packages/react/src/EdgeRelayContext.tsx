@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
-import { EdgeRelayClient, type ConnectionState, type StorageAdapter } from "@edgerelay/client";
+import { EdgeRelayClient, type ConnectionState, type StorageAdapter } from "../../client/src/index.ts";
 
 export interface EdgeRelayContextValue {
   client: EdgeRelayClient;
@@ -11,7 +11,7 @@ export const EdgeRelayContext = createContext<EdgeRelayContextValue | null>(null
 
 export interface EdgeRelayProviderProps {
   endpoint: string;
-  clientId: string;
+  clientId?: string;
   deviceId?: string;
   token?: string;
   storage?: StorageAdapter;
@@ -23,7 +23,7 @@ export interface EdgeRelayProviderProps {
  */
 export function EdgeRelayProvider({
   endpoint,
-  clientId,
+  clientId = "user_" + Math.random().toString(36).substring(2, 7),
   deviceId,
   token,
   storage,

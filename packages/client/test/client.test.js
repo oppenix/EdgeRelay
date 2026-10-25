@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { WebSocket as WsNode } from "ws";
 import { MemoryStorageAdapter } from "../src/storage/memory.ts";
 import { ConnectionManager } from "../src/connection.ts";
+import { EdgeRelayClient } from "../src/client.ts";
+import { StandaloneRelayServer } from "../../server/src/standalone.ts";
+
+// Ensure globalThis.WebSocket is available for Node.js tests
+if (typeof globalThis.WebSocket === "undefined") {
+  globalThis.WebSocket = WsNode;
+}
 
 test("Client Storage - MemoryStorageAdapter CRUD operations", async () => {
   const storage = new MemoryStorageAdapter();
@@ -74,7 +82,6 @@ test("Connection Manager - Outbound Queue Buffering while Offline", async () => 
 
   assert.equal(conn.getState(), "disconnected");
 
-  // Send packet while disconnected -> must be buffered in outboundQueue
   conn.send({
     t: "SEND",
     mid: "msg_offline_1",
@@ -88,6 +95,117 @@ test("Connection Manager - Outbound Queue Buffering while Offline", async () => 
     },
   });
 
-  // Verify state remains disconnected until explicitly connected
   assert.equal(conn.getState(), "disconnected");
+});
+
+test("End-to-End Broker & Client SDK - Live RAM Routing, Offline Mailbox Purge & WebRTC P2P Escalation", async () => {
+  const port = 18940 + Math.floor(Math.random() * 500);
+  const relay = new StandaloneRelayServer(port);
+  await relay.start();
+
+  const endpoint = `ws://127.0.0.1:${port}`;
+  const alice = new EdgeRelayClient({
+    endpoint,
+    clientId: "alice",
+    storage: new MemoryStorageAdapter(),
+  });
+  const bob = new EdgeRelayClient({
+    endpoint,
+    clientId: "bob",
+    storage: new MemoryStorageAdapter(),
+  });
+
+  try {
+    // 1. Connect both Alice and Bob
+    await Promise.all([alice.connect(), bob.connect()]);
+
+    // Wait for both to reach connected state
+    await new Promise((resolve) => {
+      const check = () => {
+        if (alice.getConnectionState() === "connected" && bob.getConnectionState() === "connected") {
+          resolve(null);
+        } else {
+          setTimeout(check, 20);
+        }
+      };
+      check();
+    });
+
+    // 2. Test Fast-Path RAM E2EE Delivery (Alice -> Bob) + Double Tick ACK
+    const bobReceivedPromise = new Promise((resolve) => {
+      const unsub = bob.onMessage((msg) => {
+        if (!msg.isSelf) {
+          unsub();
+          resolve(msg);
+        }
+      });
+    });
+
+    const aliceDeliveredAckPromise = new Promise((resolve) => {
+      const unsub = alice.onAck((ack) => {
+        if (ack.status === "delivered") {
+          unsub();
+          resolve(ack);
+        }
+      });
+    });
+
+    const sentMsg = await alice.sendMessage("bob", "Hello Bob over real ERWP/1.0 WebSocket!");
+    const bobMsg = await bobReceivedPromise;
+    assert.equal(bobMsg.text, "Hello Bob over real ERWP/1.0 WebSocket!");
+
+    const ackEvent = await aliceDeliveredAckPromise;
+    assert.equal(ackEvent.mid, sentMsg.id);
+    assert.equal(ackEvent.status, "delivered");
+
+    // 3. Test Offline Ephemeral Mailbox Queueing & Instant Purge on Reconnect
+    bob.disconnect();
+    await new Promise((r) => setTimeout(r, 40));
+
+    const offlineSent = await alice.sendMessage("bob", "Message sent while Bob is offline");
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Verify broker queued the envelope in ephemeral mailbox
+    assert.equal(relay.getStats().queuedMailboxMessages, 1);
+
+    const bobOfflineDrainPromise = new Promise((resolve) => {
+      const unsub = bob.onMessage((msg) => {
+        if (!msg.isSelf && msg.id === offlineSent.id) {
+          unsub();
+          resolve(msg);
+        }
+      });
+    });
+
+    // Reconnect Bob -> mailbox drains -> Bob sends ACK -> server immediately purges
+    await bob.connect();
+    const drainedMsg = await bobOfflineDrainPromise;
+    assert.equal(drainedMsg.text, "Message sent while Bob is offline");
+
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(relay.getStats().queuedMailboxMessages, 0);
+
+    // 4. Test Opportunistic WebRTC P2P Escalation & File Transfer
+    const aliceP2P = alice.getOrCreateP2PChannel("bob");
+    const bobP2P = bob.getOrCreateP2PChannel("alice");
+
+    const fileReceivedPromise = new Promise((resolve) => {
+      bobP2P.onFileReceived((file) => resolve(file));
+    });
+
+    const samplePayload = new TextEncoder().encode("Direct P2P zero-server-egress binary payload!");
+    await aliceP2P.sendFile({
+      name: "architecture.txt",
+      mimeType: "text/plain",
+      data: samplePayload,
+    });
+
+    const receivedFile = await fileReceivedPromise;
+    assert.equal(receivedFile.name, "architecture.txt");
+    assert.equal(new TextDecoder().decode(receivedFile.data), "Direct P2P zero-server-egress binary payload!");
+  } finally {
+    alice.disconnect();
+    bob.disconnect();
+    await relay.stop();
+  }
 });

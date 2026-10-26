@@ -209,3 +209,95 @@ test("End-to-End Broker & Client SDK - Live RAM Routing, Offline Mailbox Purge &
     await relay.stop();
   }
 });
+
+test("End-to-End Group Broadcast - Single GROUP_SEND fans out to multiple online recipients", async () => {
+  const port = 19600 + Math.floor(Math.random() * 300);
+  const relay = new StandaloneRelayServer(port);
+  await relay.start();
+
+  const endpoint = `ws://127.0.0.1:${port}`;
+  const alice = new EdgeRelayClient({
+    endpoint,
+    clientId: "alice_grp",
+    storage: new MemoryStorageAdapter(),
+  });
+  const bob = new EdgeRelayClient({
+    endpoint,
+    clientId: "bob_grp",
+    storage: new MemoryStorageAdapter(),
+  });
+  const carol = new EdgeRelayClient({
+    endpoint,
+    clientId: "carol_grp",
+    storage: new MemoryStorageAdapter(),
+  });
+
+  try {
+    await Promise.all([alice.connect(), bob.connect(), carol.connect()]);
+
+    // Wait until all 3 are connected
+    await new Promise((resolve) => {
+      const check = () => {
+        if (
+          alice.getConnectionState() === "connected" &&
+          bob.getConnectionState() === "connected" &&
+          carol.getConnectionState() === "connected"
+        ) {
+          resolve(null);
+        } else {
+          setTimeout(check, 20);
+        }
+      };
+      check();
+    });
+
+    // Alice creates group "grp_alpha" with Bob and Carol
+    alice.createGroup("grp_alpha", "Alpha Squad", ["bob_grp", "carol_grp"]);
+
+    // Bob and Carol wait for group message
+    const bobMsgPromise = new Promise((resolve) => {
+      bob.onGroupMessage((msg) => resolve(msg));
+    });
+    const carolMsgPromise = new Promise((resolve) => {
+      carol.onGroupMessage((msg) => resolve(msg));
+    });
+    const aliceAckPromise = new Promise((resolve) => {
+      alice.onGroupAck((ack) => resolve(ack));
+    });
+
+    // Give broker 50ms to register group
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Alice sends ONE single GROUP_SEND packet
+    const mid = await alice.sendGroupMessage("grp_alpha", { text: "Welcome everyone!" });
+
+    const [bobMsg, carolMsg, aliceAck] = await Promise.all([
+      bobMsgPromise,
+      carolMsgPromise,
+      aliceAckPromise,
+    ]);
+
+    // Both Bob and Carol received the exact broadcast
+    assert.equal(bobMsg.mid, mid);
+    assert.equal(bobMsg.groupId, "grp_alpha");
+    assert.equal(bobMsg.from, "alice_grp");
+    assert.equal(bobMsg.payload.text, "Welcome everyone!");
+
+    assert.equal(carolMsg.mid, mid);
+    assert.equal(carolMsg.groupId, "grp_alpha");
+    assert.equal(carolMsg.from, "alice_grp");
+    assert.equal(carolMsg.payload.text, "Welcome everyone!");
+
+    // Alice received GROUP_ACK showing both members were reached in real-time RAM
+    assert.equal(aliceAck.mid, mid);
+    assert.equal(aliceAck.groupId, "grp_alpha");
+    assert.equal(aliceAck.onlineCount, 2);
+    assert.equal(aliceAck.offlineCount, 0);
+  } finally {
+    alice.disconnect();
+    bob.disconnect();
+    carol.disconnect();
+    await relay.stop();
+  }
+});
+

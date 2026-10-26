@@ -22,6 +22,12 @@ import {
   type PresencePacket,
   type SignalRtcPacket,
 } from "../../core/src/index.ts";
+import {
+  GroupBroadcastMixin,
+  parseGroupPacket,
+  GroupPacketParseError,
+  type DOStorage,
+} from "./group-broadcast.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,11 +53,34 @@ export class StandaloneRelayServer {
   // Ephemeral 7-day Store-and-Forward Mailbox: recipientId -> QueuedEnvelope[]
   private mailbox: Map<string, QueuedEnvelope[]> = new Map();
 
+  // In-memory group metadata storage and broadcast engine
+  private groupStore: Map<string, any> = new Map();
+  private groupBroadcast: GroupBroadcastMixin;
+
   private pruneInterval: NodeJS.Timeout | null = null;
   private startTime: number = Date.now();
 
   constructor(port: number = 3000) {
     this.port = port;
+
+    const groupStorage: DOStorage = {
+      get: async <T>(key: string): Promise<T | undefined> => this.groupStore.get(key) as T | undefined,
+      put: async <T>(key: string, value: T): Promise<void> => {
+        this.groupStore.set(key, value);
+      },
+    };
+
+    this.groupBroadcast = new GroupBroadcastMixin(
+      { storage: groupStorage },
+      () => {
+        const presence = new Map<string, Set<any>>();
+        for (const [cId, devices] of this.connections.entries()) {
+          presence.set(cId, new Set(devices.values()));
+        }
+        return presence as unknown as Map<string, Set<globalThis.WebSocket>>;
+      },
+      7 * 24 * 60 * 60 * 1000
+    );
 
     // 1. Create HTTP server for web demo & health checks
     this.server = http.createServer((req, res) => {
@@ -133,9 +162,19 @@ export class StandaloneRelayServer {
       deviceId = url.searchParams.get("device_id") || `dev_${Math.random().toString(36).substring(2, 7)}`;
     } catch {}
 
-    ws.on("message", (raw: unknown) => {
+    ws.on("message", async (raw: unknown) => {
       try {
         const str = typeof raw === "string" ? raw : raw?.toString() || "";
+        let json: any = null;
+        try {
+          json = JSON.parse(str);
+        } catch {}
+
+        if (json && typeof json.t === "string" && json.t.startsWith("GROUP_")) {
+          await this.handleGroupPacket(ws, json, clientId);
+          return;
+        }
+
         const packet = parsePacket(str);
         this.handlePacket(ws, packet, (cId, dId) => {
           clientId = cId;
@@ -400,6 +439,81 @@ export class StandaloneRelayServer {
         if (socket.readyState === WebSocket.OPEN) {
           this.sendFrame(socket, presence);
         }
+      }
+    }
+  }
+
+  private async handleGroupPacket(ws: WebSocket, raw: Record<string, unknown>, currentClientId?: string) {
+    const senderId = currentClientId || this.getClientIdBySocket(ws);
+    if (!senderId) {
+      this.sendFrame(ws, {
+        t: "ERROR",
+        code: "UNAUTHORIZED",
+        message: "Must send HELLO before group operations",
+      });
+      return;
+    }
+
+    const senderAttachment = {
+      clientId: senderId,
+      deviceId: "dev_standalone",
+      connectedAt: Date.now(),
+      lastSeenAt: Date.now(),
+      authenticated: true,
+    };
+
+    const castWs = ws as unknown as globalThis.WebSocket;
+
+    try {
+      const packet = parseGroupPacket(raw);
+      switch (packet.t) {
+        case "GROUP_CREATE":
+          await this.groupBroadcast.handleGroupCreate(castWs, senderAttachment, packet);
+          break;
+        case "GROUP_JOIN":
+          await this.groupBroadcast.handleGroupJoin(castWs, senderAttachment, packet);
+          break;
+        case "GROUP_LEAVE":
+          await this.groupBroadcast.handleGroupLeave(castWs, senderAttachment, packet);
+          break;
+        case "GROUP_SEND":
+          await this.groupBroadcast.handleGroupSend(
+            castWs,
+            senderAttachment,
+            packet,
+            async (recipientId, envelope) => {
+              const qEnvelope: QueuedEnvelope = {
+                mid: envelope.mid,
+                from: envelope.from,
+                to: recipientId,
+                payload: envelope.payload,
+                timestamp: envelope.createdAt,
+                expiresAt: envelope.expiresAt,
+              };
+              if (!this.mailbox.has(recipientId)) {
+                this.mailbox.set(recipientId, []);
+              }
+              this.mailbox.get(recipientId)!.push(qEnvelope);
+            }
+          );
+          break;
+        case "GROUP_QUERY":
+          await this.groupBroadcast.handleGroupQuery(castWs, packet);
+          break;
+      }
+    } catch (err: any) {
+      if (err instanceof GroupPacketParseError) {
+        this.sendFrame(ws, {
+          t: "ERROR",
+          code: "INVALID_GROUP_PACKET",
+          message: err.message,
+        });
+      } else {
+        this.sendFrame(ws, {
+          t: "ERROR",
+          code: "INTERNAL_ERROR",
+          message: "Internal broker error processing group packet",
+        });
       }
     }
   }

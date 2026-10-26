@@ -30,6 +30,29 @@ export type AckListener = (ack: { mid: string; status: StoredMessage["status"] }
 export type TypingListener = (typing: { from: string; isTyping: boolean }) => void;
 export type PresenceListener = (presence: { userId: string; status: "online" | "offline" }) => void;
 export type SignalRtcListener = (event: RtcSignalEvent) => void;
+export type GroupMessageListener = (msg: {
+  mid: string;
+  groupId: string;
+  from: string;
+  payload: any;
+  timestamp: number;
+  offlineQueued: boolean;
+}) => void;
+export type GroupAckListener = (ack: {
+  mid: string;
+  groupId: string;
+  onlineCount: number;
+  offlineCount: number;
+  timestamp: number;
+}) => void;
+export type GroupEventListener = (event: {
+  groupId: string;
+  event: "created" | "joined" | "left" | "dissolved";
+  actorId: string;
+  affectedIds: string[];
+  timestamp: number;
+  groupInfo?: any;
+}) => void;
 
 /**
  * Primary EdgeRelay Client
@@ -50,6 +73,9 @@ export class EdgeRelayClient {
   private typingListeners: Set<TypingListener> = new Set();
   private presenceListeners: Set<PresenceListener> = new Set();
   private signalRtcListeners: Set<SignalRtcListener> = new Set();
+  private groupMessageListeners: Set<GroupMessageListener> = new Set();
+  private groupAckListeners: Set<GroupAckListener> = new Set();
+  private groupEventListeners: Set<GroupEventListener> = new Set();
 
   private getSharedSecretFallback: (peerId: string) => Promise<Uint8Array>;
 
@@ -125,6 +151,88 @@ export class EdgeRelayClient {
   public onSignalRtc(listener: SignalRtcListener): () => void {
     this.signalRtcListeners.add(listener);
     return () => this.signalRtcListeners.delete(listener);
+  }
+
+  public onGroupMessage(listener: GroupMessageListener): () => void {
+    this.groupMessageListeners.add(listener);
+    return () => this.groupMessageListeners.delete(listener);
+  }
+
+  public onGroupAck(listener: GroupAckListener): () => void {
+    this.groupAckListeners.add(listener);
+    return () => this.groupAckListeners.delete(listener);
+  }
+
+  public onGroupEvent(listener: GroupEventListener): () => void {
+    this.groupEventListeners.add(listener);
+    return () => this.groupEventListeners.delete(listener);
+  }
+
+  /**
+   * Broadcasts a message to an entire group (1,000+ members) in a single packet.
+   * Server duplicates the message in edge RAM and delivers to all online members (<2ms)
+   * while queuing in ephemeral mailboxes for offline members.
+   */
+  public async sendGroupMessage(
+    groupId: string,
+    payload: any,
+    options?: { ephemeral?: boolean; mid?: string }
+  ): Promise<string> {
+    const mid = options?.mid || `grp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    this.connection.send({
+      t: "GROUP_SEND",
+      mid,
+      group_id: groupId,
+      payload,
+      ephemeral: options?.ephemeral,
+      created_at: Date.now(),
+    });
+    return mid;
+  }
+
+  /**
+   * Creates a new group on the EdgeRelay network.
+   */
+  public createGroup(groupId: string, name: string, members: string[] = [], metadata?: Record<string, unknown>): void {
+    this.connection.send({
+      t: "GROUP_CREATE",
+      group_id: groupId,
+      name,
+      members,
+      metadata,
+    });
+  }
+
+  /**
+   * Joins members into an existing group.
+   */
+  public joinGroup(groupId: string, memberIds: string[]): void {
+    this.connection.send({
+      t: "GROUP_JOIN",
+      group_id: groupId,
+      member_ids: memberIds,
+    });
+  }
+
+  /**
+   * Leaves a group or removes members.
+   */
+  public leaveGroup(groupId: string, memberIds?: string[]): void {
+    this.connection.send({
+      t: "GROUP_LEAVE",
+      group_id: groupId,
+      member_ids: memberIds,
+    });
+  }
+
+  /**
+   * Queries group information.
+   */
+  public queryGroup(groupId: string): void {
+    this.connection.send({
+      t: "GROUP_QUERY",
+      group_id: groupId,
+    });
   }
 
   /**
@@ -282,6 +390,44 @@ export class EdgeRelayClient {
             sid: packet.sid || "default",
             signalType: packet.signal_type,
             data: packet.data,
+          });
+        }
+        break;
+
+      case "GROUP_DELIVER":
+        for (const listener of this.groupMessageListeners) {
+          listener({
+            mid: packet.mid,
+            groupId: packet.group_id,
+            from: packet.from,
+            payload: packet.payload,
+            timestamp: packet.created_at,
+            offlineQueued: packet.offline_queued,
+          });
+        }
+        break;
+
+      case "GROUP_ACK":
+        for (const listener of this.groupAckListeners) {
+          listener({
+            mid: packet.mid,
+            groupId: packet.group_id,
+            onlineCount: packet.online_count,
+            offlineCount: packet.offline_count,
+            timestamp: packet.timestamp,
+          });
+        }
+        break;
+
+      case "GROUP_EVENT":
+        for (const listener of this.groupEventListeners) {
+          listener({
+            groupId: packet.group_id,
+            event: packet.event,
+            actorId: packet.actor_id,
+            affectedIds: packet.affected_ids,
+            timestamp: packet.timestamp,
+            groupInfo: packet.group_info,
           });
         }
         break;

@@ -136,6 +136,84 @@ export interface ErrorPacket {
   message: string;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// ERWP-GROUP/0.1 Extension Packets (Server-Side Fan-out & Broadcast)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface GroupCreatePacket {
+  t: "GROUP_CREATE";
+  group_id: string;
+  name: string;
+  members?: string[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface GroupJoinPacket {
+  t: "GROUP_JOIN";
+  group_id: string;
+  member_ids: string[];
+}
+
+export interface GroupLeavePacket {
+  t: "GROUP_LEAVE";
+  group_id: string;
+  member_ids?: string[];
+}
+
+export interface GroupSendPacket {
+  t: "GROUP_SEND";
+  mid: string;
+  group_id: string;
+  payload: any;
+  ephemeral?: boolean;
+  created_at?: number;
+}
+
+export interface GroupQueryPacket {
+  t: "GROUP_QUERY";
+  group_id: string;
+}
+
+export interface GroupAckPacket {
+  t: "GROUP_ACK";
+  mid: string;
+  group_id: string;
+  online_count: number;
+  offline_count: number;
+  skipped_self: boolean;
+  timestamp: number;
+}
+
+export interface GroupDeliverPacket {
+  t: "GROUP_DELIVER";
+  mid: string;
+  group_id: string;
+  from: string;
+  payload: any;
+  created_at: number;
+  offline_queued: boolean;
+}
+
+export interface GroupEventPacket {
+  t: "GROUP_EVENT";
+  group_id: string;
+  event: "created" | "joined" | "left" | "dissolved";
+  actor_id: string;
+  affected_ids: string[];
+  timestamp: number;
+  group_info?: any;
+}
+
+export interface GroupInfoPacket {
+  t: "GROUP_INFO";
+  group_id: string;
+  name: string;
+  owner_id: string;
+  members: string[];
+  member_count: number;
+  created_at: number;
+}
+
 /**
  * Union of all valid ERWP/1.0 packets.
  */
@@ -150,4 +228,14 @@ export type ErwpPacket =
   | SignalRtcPacket
   | PingPacket
   | PongPacket
-  | ErrorPacket;
+  | ErrorPacket
+  | GroupCreatePacket
+  | GroupJoinPacket
+  | GroupLeavePacket
+  | GroupSendPacket
+  | GroupQueryPacket
+  | GroupAckPacket
+  | GroupDeliverPacket
+  | GroupEventPacket
+  | GroupInfoPacket;
+

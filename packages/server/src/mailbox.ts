@@ -23,6 +23,11 @@ import type {
   StoredEnvelope,
   TypingPacket
 } from "./types.js";
+import {
+  GroupBroadcastMixin,
+  parseGroupPacket,
+  GroupPacketParseError
+} from "./group-broadcast.js";
 
 export class MailboxDurableObject implements DurableObject {
   private readonly ctx: DurableObjectState;
@@ -31,12 +36,21 @@ export class MailboxDurableObject implements DurableObject {
   private readonly presenceMap = new Map<string, Set<WebSocket>>();
   private readonly routeCache = new Map<string, MessageRouteRecord>();
 
+  /** R&D: Group broadcast fan-out engine (ERWP-GROUP/0.1) */
+  private readonly groupBroadcast: GroupBroadcastMixin;
+
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
     this.config = loadBrokerConfig(env);
     this.rateLimiter = new TokenBucketRateLimiter(
       this.config.rateLimitCapacity,
       this.config.rateLimitRefillPerSec
+    );
+    // Wire the group broadcast mixin — it shares the same presenceMap and DO storage
+    this.groupBroadcast = new GroupBroadcastMixin(
+      this.ctx as unknown as import("./group-broadcast.js").DOContext,
+      () => this.presenceMap,
+      this.config.messageTtlMs || SEVEN_DAYS_MS
     );
   }
 
@@ -180,6 +194,71 @@ export class MailboxDurableObject implements DurableObject {
       return;
     }
 
+    // ── ERWP-GROUP/0.1: Try to route group packets first ──────────────────
+    const textDecoder = new TextDecoder();
+    const rawText = typeof rawMessage === "string" ? rawMessage : textDecoder.decode(rawMessage);
+    let parsedFrame: Record<string, unknown> | null = null;
+    try {
+      const f = JSON.parse(rawText);
+      if (f && typeof f === "object" && typeof f.t === "string" && (f.t as string).startsWith("GROUP_")) {
+        parsedFrame = f as Record<string, unknown>;
+      }
+    } catch {
+      // Not valid JSON — will fail below in dispatchPacket too
+    }
+
+    if (parsedFrame !== null) {
+      // Route to group broadcast engine
+      try {
+        const groupPacket = parseGroupPacket(parsedFrame);
+        const sender = this.requireAuthenticatedSender(ws);
+        if (!sender) return;
+
+        switch (groupPacket.t) {
+          case "GROUP_CREATE":
+            await this.groupBroadcast.handleGroupCreate(ws, sender, groupPacket);
+            break;
+          case "GROUP_JOIN":
+            await this.groupBroadcast.handleGroupJoin(ws, sender, groupPacket);
+            break;
+          case "GROUP_LEAVE":
+            await this.groupBroadcast.handleGroupLeave(ws, sender, groupPacket);
+            break;
+          case "GROUP_SEND":
+            await this.groupBroadcast.handleGroupSend(
+              ws,
+              sender,
+              groupPacket,
+              async (recipientId, envelope) => {
+                const storageKey = this.getEnvelopeStorageKey(recipientId, envelope.mid);
+                await this.ctx.storage.put(storageKey, envelope);
+                await this.ctx.storage.setAlarm(Date.now() + (this.config.messageTtlMs || SEVEN_DAYS_MS));
+              }
+            );
+            break;
+          case "GROUP_QUERY":
+            await this.groupBroadcast.handleGroupQuery(ws, groupPacket);
+            break;
+        }
+      } catch (err) {
+        if (err instanceof GroupPacketParseError) {
+          sendPacket(ws, {
+            t: "ERROR",
+            code: "INVALID_PACKET",
+            message: err.message
+          });
+        } else {
+          sendPacket(ws, {
+            t: "ERROR",
+            code: "INTERNAL_ERROR",
+            message: "Internal broker error processing group packet"
+          });
+        }
+      }
+      return;
+    }
+
+    // ── Standard ERWP/1.0 packet dispatch ────────────────────────────────
     try {
       await dispatchPacket(
         ws,

@@ -174,6 +174,138 @@ export function parsePacket(raw: string): ErwpPacket {
       };
     }
 
+    case "GROUP_CREATE": {
+      if (typeof packet.group_id !== "string" || !packet.group_id) {
+        throw new ProtocolError("INVALID_GROUP_CREATE", "Missing 'group_id' in GROUP_CREATE");
+      }
+      if (typeof packet.name !== "string" || !packet.name) {
+        throw new ProtocolError("INVALID_GROUP_CREATE", "Missing 'name' in GROUP_CREATE");
+      }
+      return {
+        t: "GROUP_CREATE",
+        group_id: packet.group_id,
+        name: packet.name,
+        members: Array.isArray(packet.members) ? (packet.members as string[]) : [],
+        metadata: typeof packet.metadata === "object" && packet.metadata !== null ? (packet.metadata as Record<string, unknown>) : undefined,
+      };
+    }
+
+    case "GROUP_JOIN": {
+      if (typeof packet.group_id !== "string" || !packet.group_id) {
+        throw new ProtocolError("INVALID_GROUP_JOIN", "Missing 'group_id' in GROUP_JOIN");
+      }
+      if (!Array.isArray(packet.member_ids) || packet.member_ids.length === 0) {
+        throw new ProtocolError("INVALID_GROUP_JOIN", "Missing or empty 'member_ids' in GROUP_JOIN");
+      }
+      return {
+        t: "GROUP_JOIN",
+        group_id: packet.group_id,
+        member_ids: packet.member_ids as string[],
+      };
+    }
+
+    case "GROUP_LEAVE": {
+      if (typeof packet.group_id !== "string" || !packet.group_id) {
+        throw new ProtocolError("INVALID_GROUP_LEAVE", "Missing 'group_id' in GROUP_LEAVE");
+      }
+      return {
+        t: "GROUP_LEAVE",
+        group_id: packet.group_id,
+        member_ids: Array.isArray(packet.member_ids) ? (packet.member_ids as string[]) : undefined,
+      };
+    }
+
+    case "GROUP_SEND": {
+      if (typeof packet.mid !== "string" || !packet.mid) {
+        throw new ProtocolError("INVALID_GROUP_SEND", "Missing 'mid' in GROUP_SEND");
+      }
+      if (typeof packet.group_id !== "string" || !packet.group_id) {
+        throw new ProtocolError("INVALID_GROUP_SEND", "Missing 'group_id' in GROUP_SEND");
+      }
+      if (packet.payload === undefined || packet.payload === null) {
+        throw new ProtocolError("INVALID_GROUP_SEND", "Missing 'payload' in GROUP_SEND");
+      }
+      return {
+        t: "GROUP_SEND",
+        mid: packet.mid,
+        group_id: packet.group_id,
+        payload: packet.payload,
+        ephemeral: Boolean(packet.ephemeral),
+        created_at: typeof packet.created_at === "number" ? packet.created_at : Date.now(),
+      };
+    }
+
+    case "GROUP_QUERY": {
+      if (typeof packet.group_id !== "string" || !packet.group_id) {
+        throw new ProtocolError("INVALID_GROUP_QUERY", "Missing 'group_id' in GROUP_QUERY");
+      }
+      return {
+        t: "GROUP_QUERY",
+        group_id: packet.group_id,
+      };
+    }
+
+    case "GROUP_ACK": {
+      if (typeof packet.mid !== "string" || typeof packet.group_id !== "string") {
+        throw new ProtocolError("INVALID_GROUP_ACK", "Missing 'mid' or 'group_id' in GROUP_ACK");
+      }
+      return {
+        t: "GROUP_ACK",
+        mid: packet.mid,
+        group_id: packet.group_id,
+        online_count: typeof packet.online_count === "number" ? packet.online_count : 0,
+        offline_count: typeof packet.offline_count === "number" ? packet.offline_count : 0,
+        skipped_self: Boolean(packet.skipped_self),
+        timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
+      };
+    }
+
+    case "GROUP_DELIVER": {
+      if (typeof packet.mid !== "string" || typeof packet.group_id !== "string" || typeof packet.from !== "string") {
+        throw new ProtocolError("INVALID_GROUP_DELIVER", "Invalid fields in GROUP_DELIVER");
+      }
+      return {
+        t: "GROUP_DELIVER",
+        mid: packet.mid,
+        group_id: packet.group_id,
+        from: packet.from,
+        payload: packet.payload,
+        created_at: typeof packet.created_at === "number" ? packet.created_at : Date.now(),
+        offline_queued: Boolean(packet.offline_queued),
+      };
+    }
+
+    case "GROUP_EVENT": {
+      if (typeof packet.group_id !== "string" || typeof packet.event !== "string" || typeof packet.actor_id !== "string") {
+        throw new ProtocolError("INVALID_GROUP_EVENT", "Invalid fields in GROUP_EVENT");
+      }
+      return {
+        t: "GROUP_EVENT",
+        group_id: packet.group_id,
+        event: packet.event as any,
+        actor_id: packet.actor_id,
+        affected_ids: Array.isArray(packet.affected_ids) ? (packet.affected_ids as string[]) : [],
+        timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
+        group_info: packet.group_info,
+      };
+    }
+
+    case "GROUP_INFO": {
+      if (typeof packet.group_id !== "string" || typeof packet.name !== "string" || typeof packet.owner_id !== "string") {
+        throw new ProtocolError("INVALID_GROUP_INFO", "Invalid fields in GROUP_INFO");
+      }
+      const members = Array.isArray(packet.members) ? (packet.members as string[]) : [];
+      return {
+        t: "GROUP_INFO",
+        group_id: packet.group_id,
+        name: packet.name,
+        owner_id: packet.owner_id,
+        members,
+        member_count: typeof packet.member_count === "number" ? packet.member_count : members.length,
+        created_at: typeof packet.created_at === "number" ? packet.created_at : Date.now(),
+      };
+    }
+
     default:
       throw new ProtocolError("UNKNOWN_TYPE", `Unrecognized ERWP frame type: ${type}`);
   }

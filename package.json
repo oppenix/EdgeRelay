@@ -19,6 +19,7 @@
     "test": "node --experimental-strip-types --test packages/*/test/*.test.js",
     "test:core": "node --experimental-strip-types --test packages/core/test/*.test.js",
     "test:server": "npm --workspace=@edgerelay/server run test",
+    "test:e2e": "node tests/e2e/browser.e2e.mjs",
     "dev:server": "npm --workspace=@edgerelay/server run dev",
     "deploy:server": "npm --workspace=@edgerelay/server run deploy",
     "standalone": "node --experimental-strip-types packages/server/src/standalone.ts",
@@ -33,7 +34,8 @@
     "@biomejs/biome": "^2.6.12",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@types/ws": "^8.18.2"
+    "@types/ws": "^8.18.2",
+    "playwright-core": "^1.66.1"
   },
   "dependencies": {
     "ws": "^8.22.0"

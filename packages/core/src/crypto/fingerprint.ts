@@ -46,7 +46,7 @@ async function computeIdentityCommitment(
   const keyBytes = await normalizePublicKeyBytes(publicKey);
 
   // Initial buffer = versioned identity prefix || SPKI public key bytes
-  let digestInput = new Uint8Array(idBytes.byteLength + keyBytes.byteLength);
+  const digestInput = new Uint8Array(idBytes.byteLength + keyBytes.byteLength);
   digestInput.set(idBytes, 0);
   digestInput.set(keyBytes, idBytes.byteLength);
 

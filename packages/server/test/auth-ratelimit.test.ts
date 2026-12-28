@@ -17,16 +17,6 @@ function waitForOpenOrError(ws: NodeWebSocket): Promise<"open" | { statusCode?: 
   });
 }
 
-function waitForMessage(ws: NodeWebSocket, timeoutMs = 1500): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timed out waiting for WS message")), timeoutMs);
-    ws.once("message", (raw) => {
-      clearTimeout(timer);
-      resolve(JSON.parse(raw.toString()));
-    });
-  });
-}
-
 describe("Shared rate-limiter & constantTimeEqual", () => {
   it("compares strings in constant time", () => {
     expect(constantTimeEqual("secret123", "secret123")).toBe(true);

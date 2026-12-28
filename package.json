@@ -13,6 +13,9 @@
     "dev": "node --experimental-strip-types packages/server/src/standalone.ts",
     "start": "node --experimental-strip-types packages/server/src/standalone.ts",
     "build": "node --experimental-strip-types --check packages/server/src/standalone.ts && node --check examples/web-demo/bundle.js",
+    "lint": "biome lint packages examples/web-demo/app.ts",
+    "format": "biome format --write packages examples/web-demo/app.ts",
+    "check": "biome check packages examples/web-demo/app.ts",
     "test": "node --experimental-strip-types --test packages/*/test/*.test.js",
     "test:core": "node --experimental-strip-types --test packages/core/test/*.test.js",
     "test:server": "npm --workspace=@edgerelay/server run test",
@@ -27,6 +30,7 @@
     "typecheck:server": "npm --workspace=@edgerelay/server run typecheck"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2"

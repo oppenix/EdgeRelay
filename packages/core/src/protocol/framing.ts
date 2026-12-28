@@ -40,17 +40,17 @@ export function parsePacket(raw: string): ErwpPacket {
 
   switch (type) {
     case "HELLO": {
-      if (typeof packet.client_id !== "string" || !packet.client_id) {
+      if (typeof packet.client_id !== "string" || !packet.client_id.trim()) {
         throw new ProtocolError("INVALID_HELLO", "Missing or invalid 'client_id'");
       }
-      if (typeof packet.device_id !== "string" || !packet.device_id) {
+      if (typeof packet.device_id !== "string" || !packet.device_id.trim()) {
         throw new ProtocolError("INVALID_HELLO", "Missing or invalid 'device_id'");
       }
       return {
         t: "HELLO",
         v: (packet.v as typeof ERWP_VERSION) || ERWP_VERSION,
-        client_id: packet.client_id,
-        device_id: packet.device_id,
+        client_id: packet.client_id.trim(),
+        device_id: packet.device_id.trim(),
         token: typeof packet.token === "string" ? packet.token : undefined,
       };
     }
@@ -64,19 +64,19 @@ export function parsePacket(raw: string): ErwpPacket {
     }
 
     case "SEND": {
-      if (typeof packet.mid !== "string" || !packet.mid) {
+      if (typeof packet.mid !== "string" || !packet.mid.trim()) {
         throw new ProtocolError("INVALID_SEND", "Missing or invalid message id 'mid'");
       }
-      if (typeof packet.to !== "string" || !packet.to) {
+      if (typeof packet.to !== "string" || !packet.to.trim()) {
         throw new ProtocolError("INVALID_SEND", "Missing or invalid recipient 'to'");
       }
-      if (!packet.payload || typeof packet.payload !== "object") {
-        throw new ProtocolError("INVALID_SEND", "Missing envelope payload");
+      if (!packet.payload || typeof packet.payload !== "object" || Array.isArray(packet.payload)) {
+        throw new ProtocolError("INVALID_SEND", "Missing or invalid envelope payload");
       }
       return {
         t: "SEND",
-        mid: packet.mid,
-        to: packet.to,
+        mid: packet.mid.trim(),
+        to: packet.to.trim(),
         payload: packet.payload as any,
         ephemeral: Boolean(packet.ephemeral),
       };
@@ -147,15 +147,20 @@ export function parsePacket(raw: string): ErwpPacket {
     }
 
     case "SIGNAL_RTC": {
-      if (typeof packet.to !== "string") {
+      if (typeof packet.to !== "string" || !packet.to.trim()) {
         throw new ProtocolError("INVALID_SIGNAL_RTC", "Missing 'to' in SIGNAL_RTC frame");
+      }
+      const validSignals = ["offer", "answer", "candidate", "ice-candidate", "hangup"];
+      const signalType = packet.signal_type === undefined ? "offer" : packet.signal_type;
+      if (typeof signalType !== "string" || !validSignals.includes(signalType)) {
+        throw new ProtocolError("INVALID_SIGNAL_RTC", `Invalid 'signal_type': ${String(signalType)}`);
       }
       return {
         t: "SIGNAL_RTC",
-        to: packet.to,
+        to: packet.to.trim(),
         from: typeof packet.from === "string" ? packet.from : undefined,
         sid: typeof packet.sid === "string" ? packet.sid : "default",
-        signal_type: (packet.signal_type as "offer" | "answer" | "candidate" | "ice-candidate" | "hangup") || "offer",
+        signal_type: signalType as "offer" | "answer" | "candidate" | "ice-candidate" | "hangup",
         data: packet.data,
       };
     }
@@ -175,23 +180,25 @@ export function parsePacket(raw: string): ErwpPacket {
     }
 
     case "GROUP_CREATE": {
-      if (typeof packet.group_id !== "string" || !packet.group_id) {
+      if (typeof packet.group_id !== "string" || !packet.group_id.trim()) {
         throw new ProtocolError("INVALID_GROUP_CREATE", "Missing 'group_id' in GROUP_CREATE");
       }
-      if (typeof packet.name !== "string" || !packet.name) {
+      if (typeof packet.name !== "string" || !packet.name.trim()) {
         throw new ProtocolError("INVALID_GROUP_CREATE", "Missing 'name' in GROUP_CREATE");
       }
       return {
         t: "GROUP_CREATE",
-        group_id: packet.group_id,
-        name: packet.name,
+        group_id: packet.group_id.trim(),
+        name: packet.name.trim(),
         members: Array.isArray(packet.members) ? (packet.members as string[]) : [],
-        metadata: typeof packet.metadata === "object" && packet.metadata !== null ? (packet.metadata as Record<string, unknown>) : undefined,
+        ...(typeof packet.metadata === "object" && packet.metadata !== null && !Array.isArray(packet.metadata)
+          ? { metadata: packet.metadata as Record<string, unknown> }
+          : {}),
       };
     }
 
     case "GROUP_JOIN": {
-      if (typeof packet.group_id !== "string" || !packet.group_id) {
+      if (typeof packet.group_id !== "string" || !packet.group_id.trim()) {
         throw new ProtocolError("INVALID_GROUP_JOIN", "Missing 'group_id' in GROUP_JOIN");
       }
       if (!Array.isArray(packet.member_ids) || packet.member_ids.length === 0) {
@@ -199,27 +206,27 @@ export function parsePacket(raw: string): ErwpPacket {
       }
       return {
         t: "GROUP_JOIN",
-        group_id: packet.group_id,
+        group_id: packet.group_id.trim(),
         member_ids: packet.member_ids as string[],
       };
     }
 
     case "GROUP_LEAVE": {
-      if (typeof packet.group_id !== "string" || !packet.group_id) {
+      if (typeof packet.group_id !== "string" || !packet.group_id.trim()) {
         throw new ProtocolError("INVALID_GROUP_LEAVE", "Missing 'group_id' in GROUP_LEAVE");
       }
       return {
         t: "GROUP_LEAVE",
-        group_id: packet.group_id,
+        group_id: packet.group_id.trim(),
         member_ids: Array.isArray(packet.member_ids) ? (packet.member_ids as string[]) : undefined,
       };
     }
 
     case "GROUP_SEND": {
-      if (typeof packet.mid !== "string" || !packet.mid) {
+      if (typeof packet.mid !== "string" || !packet.mid.trim()) {
         throw new ProtocolError("INVALID_GROUP_SEND", "Missing 'mid' in GROUP_SEND");
       }
-      if (typeof packet.group_id !== "string" || !packet.group_id) {
+      if (typeof packet.group_id !== "string" || !packet.group_id.trim()) {
         throw new ProtocolError("INVALID_GROUP_SEND", "Missing 'group_id' in GROUP_SEND");
       }
       if (packet.payload === undefined || packet.payload === null) {
@@ -227,8 +234,8 @@ export function parsePacket(raw: string): ErwpPacket {
       }
       return {
         t: "GROUP_SEND",
-        mid: packet.mid,
-        group_id: packet.group_id,
+        mid: packet.mid.trim(),
+        group_id: packet.group_id.trim(),
         payload: packet.payload,
         ephemeral: Boolean(packet.ephemeral),
         created_at: typeof packet.created_at === "number" ? packet.created_at : Date.now(),
@@ -236,12 +243,12 @@ export function parsePacket(raw: string): ErwpPacket {
     }
 
     case "GROUP_QUERY": {
-      if (typeof packet.group_id !== "string" || !packet.group_id) {
+      if (typeof packet.group_id !== "string" || !packet.group_id.trim()) {
         throw new ProtocolError("INVALID_GROUP_QUERY", "Missing 'group_id' in GROUP_QUERY");
       }
       return {
         t: "GROUP_QUERY",
-        group_id: packet.group_id,
+        group_id: packet.group_id.trim(),
       };
     }
 
@@ -276,17 +283,17 @@ export function parsePacket(raw: string): ErwpPacket {
     }
 
     case "GROUP_EVENT": {
-      if (typeof packet.group_id !== "string" || typeof packet.event !== "string" || typeof packet.actor_id !== "string") {
+      if (typeof packet.group_id !== "string" || !packet.group_id.trim() || typeof packet.event !== "string" || typeof packet.actor_id !== "string") {
         throw new ProtocolError("INVALID_GROUP_EVENT", "Invalid fields in GROUP_EVENT");
       }
       return {
         t: "GROUP_EVENT",
-        group_id: packet.group_id,
+        group_id: packet.group_id.trim(),
         event: packet.event as any,
         actor_id: packet.actor_id,
         affected_ids: Array.isArray(packet.affected_ids) ? (packet.affected_ids as string[]) : [],
         timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
-        group_info: packet.group_info,
+        ...(packet.group_info !== undefined ? { group_info: packet.group_info } : {}),
       };
     }
 

@@ -381,7 +381,14 @@ export class GroupBroadcastMixin {
       return;
     }
 
-    const leavingIds = packet.member_ids ?? [senderAttachment.clientId];
+    const senderId = senderAttachment.clientId;
+    const leavingIds = packet.member_ids ?? [senderId];
+    const removingOthers = leavingIds.some((id) => id !== senderId);
+    if (removingOthers && senderId !== group.owner_id) {
+      this.sendGroupError(ws, "Only the group owner can remove other members", packet.group_id);
+      return;
+    }
+
     const leavingSet = new Set(leavingIds);
     group.members = group.members.filter(id => !leavingSet.has(id));
     group.updated_at = Date.now();
@@ -389,7 +396,7 @@ export class GroupBroadcastMixin {
 
     await this.fanOutGroupEvent(group, {
       event: "left",
-      actor_id: senderAttachment.clientId,
+      actor_id: senderId,
       affected_ids: leavingIds
     });
   }
@@ -423,6 +430,11 @@ export class GroupBroadcastMixin {
     }
 
     const senderId = senderAttachment.clientId;
+    if (!group.members.includes(senderId)) {
+      this.sendGroupError(ws, `Sender '${senderId}' is not a member of group '${packet.group_id}'`, packet.group_id);
+      return;
+    }
+
     const now = Date.now();
     const createdAt = packet.created_at ?? now;
     const presenceMap = this.getPresenceMap();

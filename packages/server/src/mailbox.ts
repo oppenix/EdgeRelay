@@ -232,7 +232,7 @@ export class MailboxDurableObject implements DurableObject {
               async (recipientId, envelope) => {
                 const storageKey = this.getEnvelopeStorageKey(recipientId, envelope.mid);
                 await this.ctx.storage.put(storageKey, envelope);
-                await this.ctx.storage.setAlarm(Date.now() + (this.config.messageTtlMs || SEVEN_DAYS_MS));
+                await this.scheduleExpiryAlarm(Date.now() + (this.config.messageTtlMs || SEVEN_DAYS_MS));
               }
             );
             break;
@@ -332,6 +332,12 @@ export class MailboxDurableObject implements DurableObject {
     const createdAt = packet.created_at ?? now;
     const recipientId = packet.to;
 
+    if (this.routeCache.size >= 10_000) {
+      const oldestKey = this.routeCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.routeCache.delete(oldestKey);
+      }
+    }
     this.routeCache.set(packet.mid, {
       mid: packet.mid,
       from: sender.clientId,
@@ -383,7 +389,7 @@ export class MailboxDurableObject implements DurableObject {
 
     const storageKey = this.getEnvelopeStorageKey(recipientId, packet.mid);
     await this.ctx.storage.put(storageKey, envelope);
-    await this.ctx.storage.setAlarm(now + ttlMs);
+    await this.scheduleExpiryAlarm(now + ttlMs);
 
     sendPacket(ws, {
       t: "ACK",
@@ -483,7 +489,7 @@ export class MailboxDurableObject implements DurableObject {
     packet: PresencePacket
   ): Promise<void> {
     this.syncPresenceFromHibernation();
-    const requestedIds = packet.user_ids ?? [];
+    const requestedIds = (packet.user_ids ?? []).slice(0, 100);
     const onlineStatus: Record<string, boolean> = {};
 
     for (const uid of requestedIds) {
@@ -653,6 +659,13 @@ export class MailboxDurableObject implements DurableObject {
       return null;
     }
     return attachment;
+  }
+
+  private async scheduleExpiryAlarm(targetMs: number): Promise<void> {
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null || targetMs < existing) {
+      await this.ctx.storage.setAlarm(targetMs);
+    }
   }
 
   private getEnvelopeStorageKey(recipientId: string, mid: string): string {

@@ -116,8 +116,8 @@ export class StandaloneRelayServer {
       res.end("Not Found");
     });
 
-    // 2. Attach WebSocket server
-    this.wss = new WebSocketServer({ server: this.server });
+    // 2. Attach WebSocket server with max payload protection (64 KB)
+    this.wss = new WebSocketServer({ server: this.server, maxPayload: 64 * 1024 });
 
     this.wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
       this.handleConnection(ws, req);
@@ -239,6 +239,15 @@ export class StandaloneRelayServer {
       }
 
       case "SEND": {
+        const senderId = this.getClientIdBySocket(ws);
+        if (!senderId) {
+          this.sendFrame(ws, {
+            t: "ERROR",
+            code: "UNAUTHENTICATED",
+            message: "Must send HELLO before sending messages",
+          });
+          return;
+        }
         const send = packet as SendPacket;
         const recipientDevices = this.connections.get(send.to);
 
@@ -247,7 +256,7 @@ export class StandaloneRelayServer {
           const deliver: DeliverPacket = {
             t: "DELIVER",
             mid: send.mid,
-            from: this.getClientIdBySocket(ws) || "unknown",
+            from: senderId,
             payload: send.payload,
             timestamp: Date.now(),
           };
@@ -268,7 +277,6 @@ export class StandaloneRelayServer {
           this.sendFrame(ws, ack);
         } else {
           // OFFLINE EPHEMERAL MAILBOX (7-Day TTL)
-          const senderId = this.getClientIdBySocket(ws) || "unknown";
           const envelope: QueuedEnvelope = {
             mid: send.mid,
             from: senderId,
@@ -296,11 +304,19 @@ export class StandaloneRelayServer {
       }
 
       case "ACK": {
+        const ackSenderId = this.getClientIdBySocket(ws);
+        if (!ackSenderId) {
+          this.sendFrame(ws, {
+            t: "ERROR",
+            code: "UNAUTHENTICATED",
+            message: "Must send HELLO before sending ACK",
+          });
+          return;
+        }
         const ack = packet as AckPacket;
-        const ackSenderId = ack.from || this.getClientIdBySocket(ws) || undefined;
 
         // If message was delivered or read, purge immediately from ephemeral mailbox!
-        if ((ack.status === "delivered" || ack.status === "read") && ackSenderId) {
+        if (ack.status === "delivered" || ack.status === "read") {
           const userQueue = this.mailbox.get(ackSenderId);
           if (userQueue) {
             const filtered = userQueue.filter((m) => m.mid !== ack.mid);
@@ -331,8 +347,16 @@ export class StandaloneRelayServer {
       }
 
       case "TYPING": {
+        const senderId = this.getClientIdBySocket(ws);
+        if (!senderId) {
+          this.sendFrame(ws, {
+            t: "ERROR",
+            code: "UNAUTHENTICATED",
+            message: "Must send HELLO before sending TYPING",
+          });
+          return;
+        }
         const typing = packet as TypingPacket;
-        const senderId = typing.from || this.getClientIdBySocket(ws) || undefined;
         const recipientDevices = this.connections.get(typing.to);
         if (recipientDevices) {
           const outboundTyping: TypingPacket = {
@@ -349,8 +373,16 @@ export class StandaloneRelayServer {
       }
 
       case "SIGNAL_RTC": {
+        const senderId = this.getClientIdBySocket(ws);
+        if (!senderId) {
+          this.sendFrame(ws, {
+            t: "ERROR",
+            code: "UNAUTHENTICATED",
+            message: "Must send HELLO before sending SIGNAL_RTC",
+          });
+          return;
+        }
         const rtc = packet as SignalRtcPacket;
-        const senderId = rtc.from || this.getClientIdBySocket(ws) || undefined;
         const recipientDevices = this.connections.get(rtc.to);
         if (recipientDevices) {
           const outboundRtc: SignalRtcPacket = {

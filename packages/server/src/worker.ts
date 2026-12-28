@@ -6,6 +6,19 @@ import type { Env } from "./types.js";
 export { MailboxDurableObject };
 
 const edgeHandshakeLimiter = new TokenBucketRateLimiter(30, 5);
+let lastLimiterCleanup = 0;
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.byteLength !== bb.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.byteLength; i++) {
+    diff |= ab[i] ^ bb[i];
+  }
+  return diff === 0;
+}
 
 export default {
   async fetch(
@@ -51,7 +64,13 @@ export default {
         url.searchParams.get("client_id") ||
         "anonymous-ip";
 
-      const rateCheck = edgeHandshakeLimiter.consume("handshake:" + clientIp);
+      const now = Date.now();
+      if (now - lastLimiterCleanup > 60_000) {
+        edgeHandshakeLimiter.cleanup(5 * 60 * 1000, now);
+        lastLimiterCleanup = now;
+      }
+
+      const rateCheck = edgeHandshakeLimiter.consume("handshake:" + clientIp, 1, now);
       if (!rateCheck.allowed) {
         return new Response("Too Many Handshake Requests", {
           status: 429,
@@ -68,7 +87,7 @@ export default {
             .get("Authorization")
             ?.replace(/^Bearer\s+/i, "")
             .trim();
-        if (!token || token !== config.authSecret) {
+        if (!token || !constantTimeEqual(token, config.authSecret)) {
           return new Response("Unauthorized Handshake Token", { status: 401 });
         }
       }

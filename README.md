@@ -173,7 +173,12 @@ PORT=8787 AUTH_SECRET="$(openssl rand -hex 32)" npm run standalone
 ```
 - **`AUTH_SECRET` behavior**:
   - When **set**, `StandaloneRelayServer` requires `Authorization: Bearer <secret>` on the WebSocket upgrade request and compares it in constant time. Query-string tokens (`?token=...`) are **rejected** on the standalone server to prevent leaking secrets in proxy/access logs.
+  - On the **Cloudflare Worker**, `?token=` is currently still accepted alongside `Authorization: Bearer <secret>` for browser WebSocket compatibility (browsers cannot set custom `Authorization` headers during WebSocket upgrade). If you use `?token=` on a Worker:
+    - Use a **long, cryptographically random secret** (e.g., `openssl rand -hex 32` — at least 256 bits).
+    - **Rotate** `AUTH_SECRET` periodically and immediately if you suspect exposure.
+    - **Do not log full request URLs** in proxies, Workers logs, analytics, or error trackers.
   - When **unset**, the relay stays open for local development and prints a startup warning.
+- **Cryptography audit disclaimer**: EdgeRelay's protocol (`ERWP/1.0`) and Double Ratchet implementation have **not been independently audited by a third-party security firm**. Use at your own risk and evaluate thoroughly before deploying for high-stakes or regulated workloads.
 - **Rate limiting**: Both the Cloudflare Worker and standalone server share `TokenBucketRateLimiter` (`packages/server/src/rate-limiter.ts`). Excess frames receive `ERROR { code: "RATE_LIMITED" }` and recover automatically after the refill window.
 - **Protocol auth field names**: The canonical `HELLO` authentication field is `session_token`. For backward compatibility, both `parsePacket` (`@edgerelay/core`) and `parseInboundPacket` (`@edgerelay/server`) accept both `session_token` and the legacy `token` field on receive. (Existing clients currently transmit `token` on the wire so older relays keep working.)
 - **Identity keys & Safety Fingerprints**: On first run, each client generates a persistent **non-extractable** ECDH P-256 identity key pair stored in IndexedDB (`identities` store, DB schema v2). `getSafetyFingerprint(peerId)` derives the 60-digit safety number **strictly** from both peers' long-term identity public keys (never from ephemeral ratchet keys or `rk`). Subscribe to `client.onSafetyNumberChanged(event)` to alert users on TOFU key changes.

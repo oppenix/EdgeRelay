@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { EdgeRelayClient, type ConnectionState, type StorageAdapter } from "../../client/src/index.ts";
 
 export interface EdgeRelayContextValue {
@@ -23,23 +23,27 @@ export interface EdgeRelayProviderProps {
  */
 export function EdgeRelayProvider({
   endpoint,
-  clientId = "user_" + Math.random().toString(36).substring(2, 7),
+  clientId,
   deviceId,
   token,
   storage,
   children,
 }: EdgeRelayProviderProps) {
   const [connectionState, setConnectionState] = useState<ConnectionState>("disconnected");
+  const fallbackClientIdRef = useRef<string>(
+    "user_" + Math.random().toString(36).substring(2, 9)
+  );
+  const resolvedClientId = clientId || fallbackClientIdRef.current;
 
   const client = useMemo(() => {
     return new EdgeRelayClient({
       endpoint,
-      clientId,
+      clientId: resolvedClientId,
       deviceId,
       token,
       storage,
     });
-  }, [endpoint, clientId, deviceId, token, storage]);
+  }, [endpoint, resolvedClientId, deviceId, token, storage]);
 
   useEffect(() => {
     const unsub = client.onConnectionStateChange((state: ConnectionState) => {
@@ -57,7 +61,7 @@ export function EdgeRelayProvider({
   }, [client]);
 
   return (
-    <EdgeRelayContext.Provider value={{ client, connectionState, clientId }}>
+    <EdgeRelayContext.Provider value={{ client, connectionState, clientId: resolvedClientId }}>
       {children}
     </EdgeRelayContext.Provider>
   );

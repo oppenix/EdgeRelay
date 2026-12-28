@@ -141,15 +141,44 @@ export function ChatScreen() {
 If you don't want to use Cloudflare or don't have a credit card for Durable Objects, run our ultra-lightweight standalone relay (runs 24/7 free on Hugging Face Spaces, Render, or any VPS/local machine):
 
 ```bash
-# Run from repository root (starts on port 8787)
+# Run from repository root (starts on port 3000 by default)
 npm run standalone
 
-# Or with custom port
-PORT=9000 npm run standalone
+# Recommended for public deployments: set AUTH_SECRET and PORT
+PORT=9000 AUTH_SECRET=your-strong-random-secret npm run standalone
 ```
 * **Memory footprint**: ~25MB RAM
 * **Card requirement**: **$0 / No card needed**
-* **Features**: Full ERWP/1.0 protocol, fast-path RAM routing, and 7-day ephemeral mailbox store-and-forward.
+* **Features**: Full ERWP/1.0 + ERWP-GROUP/0.1 protocol, fast-path RAM routing, 7-day ephemeral mailbox store-and-forward, shared token-bucket rate limiting, and `AUTH_SECRET` enforcement via `Authorization: Bearer <secret>`.
+
+---
+
+## 🛠️ Self-Hosting & Security
+
+> **You host it, you are responsible for it. Set `AUTH_SECRET` if your relay is public.**
+
+EdgeRelay is 100% open-source and self-hosted; there is no centralized EdgeRelay cloud.
+
+### Option A: Cloudflare Worker + Durable Objects
+```bash
+cd packages/server
+npx wrangler secret put AUTH_SECRET
+npm run deploy
+```
+Set `ALLOWED_ORIGINS` in `wrangler.toml` to restrict browser origins in production.
+
+### Option B: Standalone Node.js Relay
+```bash
+PORT=8787 AUTH_SECRET="$(openssl rand -hex 32)" npm run standalone
+```
+- **`AUTH_SECRET` behavior**:
+  - When **set**, `StandaloneRelayServer` requires `Authorization: Bearer <secret>` on the WebSocket upgrade request and compares it in constant time. Query-string tokens (`?token=...`) are **rejected** on the standalone server to prevent leaking secrets in proxy/access logs.
+  - When **unset**, the relay stays open for local development and prints a startup warning.
+- **Rate limiting**: Both the Cloudflare Worker and standalone server share `TokenBucketRateLimiter` (`packages/server/src/rate-limiter.ts`). Excess frames receive `ERROR { code: "RATE_LIMITED" }` and recover automatically after the refill window.
+- **Protocol auth field names**: The canonical `HELLO` authentication field is `session_token`. For backward compatibility, both `parsePacket` (`@edgerelay/core`) and `parseInboundPacket` (`@edgerelay/server`) accept both `session_token` and the legacy `token` field on receive. (Existing clients currently transmit `token` on the wire so older relays keep working.)
+- **Identity keys & Safety Fingerprints**: On first run, each client generates a persistent **non-extractable** ECDH P-256 identity key pair stored in IndexedDB (`identities` store, DB schema v2). `getSafetyFingerprint(peerId)` derives the 60-digit safety number **strictly** from both peers' long-term identity public keys (never from ephemeral ratchet keys or `rk`). Subscribe to `client.onSafetyNumberChanged(event)` to alert users on TOFU key changes.
+
+See [SECURITY.md](./SECURITY.md) for private vulnerability reporting.
 
 ---
 

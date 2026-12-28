@@ -40,6 +40,7 @@ export interface QueuedEnvelope {
   payload: any;
   timestamp: number;
   expiresAt: number;
+  groupId?: string;
 }
 
 export class StandaloneRelayServer {
@@ -402,6 +403,19 @@ export class StandaloneRelayServer {
     if (!queue || queue.length === 0) return;
 
     for (const envelope of queue) {
+      if (envelope.groupId) {
+        this.sendFrame(ws, {
+          t: "GROUP_DELIVER",
+          mid: envelope.mid,
+          group_id: envelope.groupId,
+          from: envelope.from,
+          payload: envelope.payload,
+          created_at: envelope.timestamp,
+          offline_queued: true,
+        });
+        continue;
+      }
+
       const deliver: DeliverPacket = {
         t: "DELIVER",
         mid: envelope.mid,
@@ -489,6 +503,7 @@ export class StandaloneRelayServer {
                 payload: envelope.payload,
                 timestamp: envelope.createdAt,
                 expiresAt: envelope.expiresAt,
+                groupId: envelope.groupId,
               };
               if (!this.mailbox.has(recipientId)) {
                 this.mailbox.set(recipientId, []);

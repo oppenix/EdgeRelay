@@ -135,9 +135,9 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
           msg.status = status;
           store.put(msg);
         }
-        resolve();
       };
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   }
 

@@ -335,7 +335,7 @@ export class P2PChannelManager {
 
     this.pc.onconnectionstatechange = () => {
       const connState = this.pc?.connectionState;
-      if (connState === "failed" || connState === "Closed") {
+      if (connState === "failed" || connState === "closed") {
         this.setState(connState === "failed" ? "error" : "closed");
       }
     };

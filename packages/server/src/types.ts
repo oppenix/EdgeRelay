@@ -159,6 +159,8 @@ export interface StoredEnvelope {
   payload: EncryptedPayload | string;
   createdAt: number;
   expiresAt: number;
+  /** Present when queued from a GROUP_SEND broadcast so drain emits GROUP_DELIVER */
+  groupId?: string;
 }
 
 export interface MessageRouteRecord {

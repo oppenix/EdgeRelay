@@ -475,7 +475,8 @@ export class GroupBroadcastMixin {
           ephemeral: false,
           payload: packet.payload,
           createdAt: createdAt,
-          expiresAt: now + this.messageTtlMs
+          expiresAt: now + this.messageTtlMs,
+          groupId: packet.group_id
         };
         await storeEnvelopeOffline(memberId, envelope);
         offlineCount++;

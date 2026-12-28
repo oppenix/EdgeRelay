@@ -157,11 +157,11 @@ PORT=9000 npm run standalone
 
 | Package | Description | Status |
 | :--- | :--- | :--- |
-| [`@edgerelay/core`](./packages/core) | Protocol schemas (`ERWP/1.0`), WebCrypto Double Ratchet, framing | In Progress |
-| [`@edgerelay/server`](./packages/server) | Cloudflare Worker edge broker with WebSocket Hibernation & Ephemeral Mailbox | In Progress |
-| [`@edgerelay/client`](./packages/client) | Resilient universal client SDK (IndexedDB local-first storage, WebRTC signaling) | In Progress |
-| [`@edgerelay/react`](./packages/react) | React hooks & context providers (`useChat`, `usePresence`, `useP2PChannel`) | In Progress |
-| [`examples/showcase-app`](./examples/showcase-app) | Interactive web demo with protocol inspector & P2P file drop | In Progress |
+| [`@edgerelay/core`](./packages/core) | Protocol schemas (`ERWP/1.0` + `ERWP-GROUP/0.1`), WebCrypto Double Ratchet, 60-digit safety fingerprints, framing | Complete |
+| [`@edgerelay/server`](./packages/server) | Cloudflare Worker edge broker with WebSocket Hibernation, Ephemeral Mailbox, Group Fan-Out & Standalone Node.js Relay | Complete |
+| [`@edgerelay/client`](./packages/client) | Resilient universal client SDK (IndexedDB/Memory local-first storage, WebRTC P2P signaling & chunked file transfer) | Complete |
+| [`@edgerelay/react`](./packages/react) | React hooks & context providers (`useChat`, `useGroupChat`, `usePresence`, `useP2PChannel`, `useEdgeRelay`) | Complete |
+| [`examples/web-demo`](./examples/web-demo) | Interactive dual-pane web demo with live Double Ratchet encryption & protocol inspector | Complete |
 
 ---
 
@@ -180,11 +180,11 @@ PORT=9000 npm run standalone
 
 See our complete [Architecture Specification](./edgerelay_architecture_spec.md) and detailed [Implementation Plan](./IMPLEMENTATION_PLAN.md).
 
-- [ ] **Phase 1**: Monorepo setup, `@edgerelay/core` protocol framing and WebCrypto Double Ratchet engine.
-- [ ] **Phase 2**: `@edgerelay/server` Cloudflare Worker broker with WebSocket Hibernation & Durable Object Mailbox.
-- [ ] **Phase 3**: `@edgerelay/client` universal SDK with IndexedDB storage and WebRTC auto-escalation.
-- [ ] **Phase 4**: `@edgerelay/react` context provider and hooks.
-- [ ] **Phase 5**: Interactive showcase web application with live protocol inspector.
+- [x] **Phase 1**: Monorepo setup, `@edgerelay/core` protocol framing (`ERWP/1.0` + `ERWP-GROUP/0.1`), WebCrypto Double Ratchet & safety fingerprints.
+- [x] **Phase 2**: `@edgerelay/server` Cloudflare Worker broker with WebSocket Hibernation, Durable Object Mailbox, Group Broadcast Engine & zero-card standalone Node.js relay.
+- [x] **Phase 3**: `@edgerelay/client` universal SDK with IndexedDB/Memory storage and WebRTC P2P auto-escalation.
+- [x] **Phase 4**: `@edgerelay/react` context provider and hooks (`useChat`, `useGroupChat`, `usePresence`, `useP2PChannel`).
+- [x] **Phase 5**: Interactive web demo (`examples/web-demo`) with live protocol inspector.
 - [ ] **Phase 6**: Open-source launch, npm publish, and 1-Click Cloudflare deploy.
 
 ---

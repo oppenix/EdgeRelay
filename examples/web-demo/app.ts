@@ -123,6 +123,7 @@ async function main() {
       statusSpan.style.color = "var(--accent)";
       addLog("HELLO", "ratchet", `Bob Reconnected: Draining Mailbox`, `Fetching uncollected envelopes...`);
 
+      const remaining: typeof offlineMailbox = [];
       while (offlineMailbox.length > 0) {
         const item = offlineMailbox.shift()!;
         if (item.to === "bob") {
@@ -130,8 +131,11 @@ async function main() {
           renderMessage(bobMessages, decrypted, false);
           updateTick(aliceMessages, item.mid, "delivered");
           addLog("PURGE", "ack", `Envelope ${item.mid} Purged from Mailbox`, `Zero permanent storage footprint.`);
+        } else {
+          remaining.push(item);
         }
       }
+      offlineMailbox.push(...remaining);
     } else {
       bobToggleBtn.textContent = "Reconnect Bob";
       bobToggleBtn.classList.add("offline");
@@ -153,6 +157,7 @@ async function main() {
       statusSpan.style.color = "var(--accent)";
       addLog("HELLO", "ratchet", `Alice Reconnected: Draining Mailbox`, `Fetching uncollected envelopes...`);
 
+      const remaining: typeof offlineMailbox = [];
       while (offlineMailbox.length > 0) {
         const item = offlineMailbox.shift()!;
         if (item.to === "alice") {
@@ -160,8 +165,11 @@ async function main() {
           renderMessage(aliceMessages, decrypted, false);
           updateTick(bobMessages, item.mid, "delivered");
           addLog("PURGE", "ack", `Envelope ${item.mid} Purged from Mailbox`, `Zero permanent storage footprint.`);
+        } else {
+          remaining.push(item);
         }
       }
+      offlineMailbox.push(...remaining);
     } else {
       aliceToggleBtn.textContent = "Reconnect Alice";
       aliceToggleBtn.classList.add("offline");

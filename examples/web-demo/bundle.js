@@ -206,6 +206,35 @@ var DoubleRatchet = class _DoubleRatchet {
     return new _DoubleRatchet(bobKeyPair, sharedSecret);
   }
   /**
+   * Initializes a deterministic pairwise Double Ratchet session between two peers
+   * sharing a root secret, allowing either peer to send the first message without
+   * requiring a centralized pre-key server roundtrip.
+   */
+  static async initPairwise(sharedSecret, localId, peerId) {
+    const localKeyPair = await generateKeyPair();
+    const pairLabel = [localId, peerId].sort().join(":");
+    const derived = await hkdf(
+      sharedSecret,
+      new TextEncoder().encode(pairLabel),
+      "EdgeRelay-PairwiseInit",
+      96
+    );
+    const rootKey = derived.slice(0, 32);
+    const chainFirst = derived.slice(32, 64);
+    const chainSecond = derived.slice(64, 96);
+    const isLocalFirst = localId <= peerId;
+    const ratchet = new _DoubleRatchet(localKeyPair, rootKey);
+    ratchet.cks = isLocalFirst ? chainFirst : chainSecond;
+    ratchet.ckr = isLocalFirst ? chainSecond : chainFirst;
+    return ratchet;
+  }
+  /**
+   * Returns the local DH public key for this ratchet session.
+   */
+  getPublicKey() {
+    return this.dhs.publicKey;
+  }
+  /**
    * Encrypts a plaintext message into an EncryptedEnvelope.
    * Advances the sending chain key and updates message numbers.
    */
@@ -243,6 +272,9 @@ var DoubleRatchet = class _DoubleRatchet {
       const plaintext2 = await decryptAesGcm(envelope.ciphertext, envelope.iv, messageKey2);
       messageKey2.fill(0);
       return plaintext2;
+    }
+    if (!this.dhr && this.ckr) {
+      this.dhr = envelopeDhPub;
     }
     const currentDhRemoteStr = this.dhr ? await exportPublicKey(this.dhr) : null;
     if (envelopeDhPubStr !== currentDhRemoteStr) {
@@ -443,6 +475,7 @@ async function main() {
       statusSpan.textContent = "Online (RAM Route)";
       statusSpan.style.color = "var(--accent)";
       addLog("HELLO", "ratchet", `Bob Reconnected: Draining Mailbox`, `Fetching uncollected envelopes...`);
+      const remaining = [];
       while (offlineMailbox.length > 0) {
         const item = offlineMailbox.shift();
         if (item.to === "bob") {
@@ -450,8 +483,11 @@ async function main() {
           renderMessage(bobMessages, decrypted, false);
           updateTick(aliceMessages, item.mid, "delivered");
           addLog("PURGE", "ack", `Envelope ${item.mid} Purged from Mailbox`, `Zero permanent storage footprint.`);
+        } else {
+          remaining.push(item);
         }
       }
+      offlineMailbox.push(...remaining);
     } else {
       bobToggleBtn.textContent = "Reconnect Bob";
       bobToggleBtn.classList.add("offline");
@@ -470,6 +506,7 @@ async function main() {
       statusSpan.textContent = "Online (RAM Route)";
       statusSpan.style.color = "var(--accent)";
       addLog("HELLO", "ratchet", `Alice Reconnected: Draining Mailbox`, `Fetching uncollected envelopes...`);
+      const remaining = [];
       while (offlineMailbox.length > 0) {
         const item = offlineMailbox.shift();
         if (item.to === "alice") {
@@ -477,8 +514,11 @@ async function main() {
           renderMessage(aliceMessages, decrypted, false);
           updateTick(bobMessages, item.mid, "delivered");
           addLog("PURGE", "ack", `Envelope ${item.mid} Purged from Mailbox`, `Zero permanent storage footprint.`);
+        } else {
+          remaining.push(item);
         }
       }
+      offlineMailbox.push(...remaining);
     } else {
       aliceToggleBtn.textContent = "Reconnect Alice";
       aliceToggleBtn.classList.add("offline");

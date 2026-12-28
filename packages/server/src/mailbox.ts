@@ -543,6 +543,26 @@ export class MailboxDurableObject implements DurableObject {
         createdAt: envelope.createdAt
       });
 
+      if (envelope.groupId) {
+        try {
+          ws.send(
+            JSON.stringify({
+              t: "GROUP_DELIVER",
+              mid: envelope.mid,
+              group_id: envelope.groupId,
+              from: envelope.from,
+              payload: envelope.payload,
+              created_at: envelope.createdAt,
+              offline_queued: true
+            })
+          );
+          deliveredCount++;
+        } catch {
+          // Socket closed during drain
+        }
+        continue;
+      }
+
       const deliverPacket: DeliverPacket = {
         t: "DELIVER",
         mid: envelope.mid,

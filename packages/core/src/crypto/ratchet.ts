@@ -19,6 +19,7 @@ import { hkdf } from "./kdf.ts";
 import { encryptAesGcm, decryptAesGcm } from "./cipher.ts";
 
 const MAX_SKIP = 100;
+const MAX_SKIPPED_KEYS = 1000;
 
 export interface SerializedRatchetState {
   dhsPrivate: string;
@@ -246,6 +247,12 @@ export class DoubleRatchet {
 
       if (this.dhr) {
         const dhrStr = await exportPublicKey(this.dhr);
+        if (this.skippedKeys.size >= MAX_SKIPPED_KEYS) {
+          const oldestKey = this.skippedKeys.keys().next().value;
+          if (oldestKey !== undefined) {
+            this.skippedKeys.delete(oldestKey);
+          }
+        }
         this.skippedKeys.set(`${dhrStr}:${this.nr}`, skippedMsgKey);
       }
       this.nr++;

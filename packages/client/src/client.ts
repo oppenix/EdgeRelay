@@ -81,7 +81,9 @@ export class EdgeRelayClient {
 
   constructor(config: ClientConfig) {
     this.clientId = config.clientId;
-    this.deviceId = config.deviceId || `dev_${Math.random().toString(36).substring(2, 9)}`;
+    this.deviceId =
+      config.deviceId ||
+      `dev_${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).substring(2, 11)}`;
     this.storage = config.storage || new IndexedDbStorageAdapter();
 
     this.getSharedSecretFallback =
@@ -178,7 +180,9 @@ export class EdgeRelayClient {
     payload: any,
     options?: { ephemeral?: boolean; mid?: string }
   ): Promise<string> {
-    const mid = options?.mid || `grp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const mid =
+      options?.mid ||
+      `grp_${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 11)}`}`;
     this.connection.send({
       t: "GROUP_SEND",
       mid,
@@ -299,7 +303,7 @@ export class EdgeRelayClient {
    * Sends an end-to-end encrypted message to a peer.
    */
   public async sendMessage(to: string, text: string): Promise<StoredMessage> {
-    const mid = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const mid = `msg_${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 11)}`}`;
     const ratchet = await this.getOrCreateRatchet(to);
 
     // Encrypt locally on device (Double Ratchet)

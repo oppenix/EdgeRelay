@@ -24,6 +24,8 @@ export type StateChangeHandler = (state: ConnectionState) => void;
  * Resilient, Auto-Reconnecting WebSocket Connection Manager
  * Handles edge handshakes, network drops, and offline queueing.
  */
+const MAX_OUTBOUND_QUEUE = 500;
+
 export class ConnectionManager {
   private ws: WebSocket | null = null;
   private state: ConnectionState = "disconnected";
@@ -84,6 +86,9 @@ export class ConnectionManager {
       const url = new URL(this.options.endpoint);
       url.searchParams.set("client_id", this.options.clientId);
       url.searchParams.set("device_id", this.options.deviceId);
+      if (this.options.token) {
+        url.searchParams.set("token", this.options.token);
+      }
 
       // Support universal WebSocket (browser window.WebSocket or Node WebSocket)
       const WsClass = typeof WebSocket !== "undefined" ? WebSocket : (globalThis as any).WebSocket;
@@ -166,6 +171,9 @@ export class ConnectionManager {
     if (this.state === "connected" && this.ws?.readyState === 1) {
       this.sendRaw(packet);
     } else {
+      if (this.outboundQueue.length >= MAX_OUTBOUND_QUEUE) {
+        this.outboundQueue.shift();
+      }
       this.outboundQueue.push(packet);
     }
   }

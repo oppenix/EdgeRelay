@@ -18,10 +18,17 @@ export interface StoredConversation {
   unreadCount: number;
 }
 
+export interface StoredIdentityKey {
+  userId: string;
+  keyPair: CryptoKeyPair;
+  publicKeyBase64: string;
+  createdAt: number;
+}
+
 /**
  * StorageAdapter Contract
- * Allows EdgeRelay to persist message history and ratchet session states
- * locally on client devices (IndexedDB on Web, SQLite on Mobile, Memory for tests).
+ * Allows EdgeRelay to persist message history, ratchet session states,
+ * and long-term identity keys locally on client devices.
  */
 export interface StorageAdapter {
   init(): Promise<void>;
@@ -33,6 +40,12 @@ export interface StorageAdapter {
   
   saveRatchetState(peerId: string, state: SerializedRatchetState): Promise<void>;
   loadRatchetState(peerId: string): Promise<SerializedRatchetState | null>;
+
+  saveIdentityKey?(identity: StoredIdentityKey): Promise<void>;
+  loadIdentityKey?(userId: string): Promise<StoredIdentityKey | null>;
+
+  savePeerIdentityKey?(peerId: string, publicKeyBase64: string): Promise<void>;
+  loadPeerIdentityKey?(peerId: string): Promise<string | null>;
 
   saveConversation(conv: StoredConversation): Promise<void>;
   getConversations(): Promise<StoredConversation[]>;

@@ -20,6 +20,8 @@ export interface EncryptedEnvelope {
   iv: string;
   /** Encrypted ciphertext payload (Base64) */
   ciphertext: string;
+  /** Optional long-term identity public key of sender (Base64 SPKI) for TOFU verification */
+  id_pub?: string;
 }
 
 /**

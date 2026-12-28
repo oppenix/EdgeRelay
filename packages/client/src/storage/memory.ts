@@ -1,10 +1,12 @@
-import type { StorageAdapter, StoredMessage, StoredConversation, MessageStatus } from "./interface.ts";
+import type { StorageAdapter, StoredMessage, StoredConversation, MessageStatus, StoredIdentityKey } from "./interface.ts";
 import type { SerializedRatchetState } from "@edgerelay/core";
 
 export class MemoryStorageAdapter implements StorageAdapter {
   private messages: Map<string, StoredMessage> = new Map();
   private conversations: Map<string, StoredConversation> = new Map();
   private ratchets: Map<string, SerializedRatchetState> = new Map();
+  private identities: Map<string, StoredIdentityKey> = new Map();
+  private peerIdentities: Map<string, string> = new Map();
 
   async init(): Promise<void> {
     // No-op for in-memory
@@ -69,9 +71,27 @@ export class MemoryStorageAdapter implements StorageAdapter {
     );
   }
 
+  async saveIdentityKey(identity: StoredIdentityKey): Promise<void> {
+    this.identities.set(identity.userId, identity);
+  }
+
+  async loadIdentityKey(userId: string): Promise<StoredIdentityKey | null> {
+    return this.identities.get(userId) || null;
+  }
+
+  async savePeerIdentityKey(peerId: string, publicKeyBase64: string): Promise<void> {
+    this.peerIdentities.set(peerId, publicKeyBase64);
+  }
+
+  async loadPeerIdentityKey(peerId: string): Promise<string | null> {
+    return this.peerIdentities.get(peerId) || null;
+  }
+
   async clear(): Promise<void> {
     this.messages.clear();
     this.conversations.clear();
     this.ratchets.clear();
+    this.identities.clear();
+    this.peerIdentities.clear();
   }
 }

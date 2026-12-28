@@ -1,9 +1,9 @@
-import type { StorageAdapter, StoredMessage, StoredConversation, MessageStatus } from "./interface.ts";
+import type { StorageAdapter, StoredMessage, StoredConversation, MessageStatus, StoredIdentityKey } from "./interface.ts";
 import type { SerializedRatchetState } from "@edgerelay/core";
 import { MemoryStorageAdapter } from "./memory.ts";
 
 const DB_NAME = "edgerelay_local_store";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 /**
  * Universal Browser IndexedDB Local Storage Driver
@@ -43,6 +43,16 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
         // 3. Ratchet state store
         if (!db.objectStoreNames.contains("ratchets")) {
           db.createObjectStore("ratchets", { keyPath: "peerId" });
+        }
+
+        // 4. Long-term identity key store (v2 migration — preserves existing v1 data)
+        if (!db.objectStoreNames.contains("identities")) {
+          db.createObjectStore("identities", { keyPath: "userId" });
+        }
+
+        // 5. Trusted peer identity public keys (TOFU)
+        if (!db.objectStoreNames.contains("peer_identities")) {
+          db.createObjectStore("peer_identities", { keyPath: "peerId" });
         }
       };
 
@@ -197,15 +207,68 @@ export class IndexedDbStorageAdapter implements StorageAdapter {
     });
   }
 
+  async saveIdentityKey(identity: StoredIdentityKey): Promise<void> {
+    if (this.fallback) return this.fallback.saveIdentityKey(identity);
+    if (!this.db) await this.init();
+
+    return new Promise((resolve, reject) => {
+      const tx = this.db!.transaction("identities", "readwrite");
+      tx.objectStore("identities").put(identity);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async loadIdentityKey(userId: string): Promise<StoredIdentityKey | null> {
+    if (this.fallback) return this.fallback.loadIdentityKey(userId);
+    if (!this.db) await this.init();
+
+    return new Promise((resolve, reject) => {
+      const tx = this.db!.transaction("identities", "readonly");
+      const req = tx.objectStore("identities").get(userId);
+      req.onsuccess = () => resolve((req.result as StoredIdentityKey) || null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async savePeerIdentityKey(peerId: string, publicKeyBase64: string): Promise<void> {
+    if (this.fallback) return this.fallback.savePeerIdentityKey(peerId, publicKeyBase64);
+    if (!this.db) await this.init();
+
+    return new Promise((resolve, reject) => {
+      const tx = this.db!.transaction("peer_identities", "readwrite");
+      tx.objectStore("peer_identities").put({ peerId, publicKeyBase64, updatedAt: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async loadPeerIdentityKey(peerId: string): Promise<string | null> {
+    if (this.fallback) return this.fallback.loadPeerIdentityKey(peerId);
+    if (!this.db) await this.init();
+
+    return new Promise((resolve, reject) => {
+      const tx = this.db!.transaction("peer_identities", "readonly");
+      const req = tx.objectStore("peer_identities").get(peerId);
+      req.onsuccess = () => resolve(req.result ? req.result.publicKeyBase64 : null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async clear(): Promise<void> {
     if (this.fallback) return this.fallback.clear();
     if (!this.db) return;
 
     return new Promise((resolve, reject) => {
-      const tx = this.db!.transaction(["messages", "conversations", "ratchets"], "readwrite");
+      const tx = this.db!.transaction(
+        ["messages", "conversations", "ratchets", "identities", "peer_identities"],
+        "readwrite"
+      );
       tx.objectStore("messages").clear();
       tx.objectStore("conversations").clear();
       tx.objectStore("ratchets").clear();
+      tx.objectStore("identities").clear();
+      tx.objectStore("peer_identities").clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

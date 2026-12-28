@@ -1,5 +1,7 @@
 import {
   DoubleRatchet,
+  generateIdentityKeyPair,
+  exportPublicKey,
   generateSafetyFingerprint,
   type SafetyFingerprint,
   type EncryptedEnvelope,
@@ -11,7 +13,7 @@ import {
   type SignalRtcPacket,
 } from "../../core/src/index.ts";
 import { ConnectionManager, type ConnectionState } from "./connection.ts";
-import { type StorageAdapter, type StoredMessage } from "./storage/interface.ts";
+import { type StorageAdapter, type StoredIdentityKey, type StoredMessage } from "./storage/interface.ts";
 import { IndexedDbStorageAdapter } from "./storage/indexeddb.ts";
 import { P2PChannelManager, type RtcSignalEvent, type RtcSignalType } from "./webrtc/index.ts";
 
@@ -45,6 +47,14 @@ export type GroupAckListener = (ack: {
   offlineCount: number;
   timestamp: number;
 }) => void;
+export type SafetyNumberChangedEvent = {
+  peerId: string;
+  previousPublicKey: string;
+  newPublicKey: string;
+  previousFingerprint: SafetyFingerprint;
+  newFingerprint: SafetyFingerprint;
+};
+export type SafetyNumberChangedListener = (event: SafetyNumberChangedEvent) => void;
 export type GroupEventListener = (event: {
   groupId: string;
   event: "created" | "joined" | "left" | "dissolved";
@@ -76,6 +86,9 @@ export class EdgeRelayClient {
   private groupMessageListeners: Set<GroupMessageListener> = new Set();
   private groupAckListeners: Set<GroupAckListener> = new Set();
   private groupEventListeners: Set<GroupEventListener> = new Set();
+  private safetyNumberChangedListeners: Set<SafetyNumberChangedListener> = new Set();
+  private identityKey: StoredIdentityKey | null = null;
+  private peerIdentityKeys: Map<string, string> = new Map();
 
   private getSharedSecretFallback: (peerId: string) => Promise<Uint8Array>;
 
@@ -168,6 +181,85 @@ export class EdgeRelayClient {
   public onGroupEvent(listener: GroupEventListener): () => void {
     this.groupEventListeners.add(listener);
     return () => this.groupEventListeners.delete(listener);
+  }
+
+  public onSafetyNumberChanged(listener: SafetyNumberChangedListener): () => void {
+    this.safetyNumberChangedListeners.add(listener);
+    return () => this.safetyNumberChangedListeners.delete(listener);
+  }
+
+  /**
+   * Returns this user's persistent long-term identity key pair (non-extractable private key).
+   * Safely generates one on first run for new or migrated legacy sessions.
+   */
+  public async getIdentityKeyPair(): Promise<StoredIdentityKey> {
+    if (this.identityKey) return this.identityKey;
+    if (this.storage.loadIdentityKey) {
+      const stored = await this.storage.loadIdentityKey(this.clientId);
+      if (stored) {
+        this.identityKey = stored;
+        return stored;
+      }
+    }
+    const keyPair = await generateIdentityKeyPair();
+    const publicKeyBase64 = await exportPublicKey(keyPair.publicKey);
+    const created: StoredIdentityKey = {
+      userId: this.clientId,
+      keyPair,
+      publicKeyBase64,
+      createdAt: Date.now(),
+    };
+    this.identityKey = created;
+    if (this.storage.saveIdentityKey) {
+      await this.storage.saveIdentityKey(created);
+    }
+    return created;
+  }
+
+  /**
+   * Returns this user's Base64 SPKI long-term identity public key.
+   */
+  public async getIdentityPublicKey(): Promise<string> {
+    const id = await this.getIdentityKeyPair();
+    return id.publicKeyBase64;
+  }
+
+  /**
+   * Records a peer's long-term identity public key (Trust On First Use).
+   * If a different key was previously trusted for this peer, emits `safetyNumberChanged`.
+   */
+  public async setPeerIdentityKey(peerId: string, publicKeyBase64: string): Promise<void> {
+    let previous = this.peerIdentityKeys.get(peerId) || null;
+    if (!previous && this.storage.loadPeerIdentityKey) {
+      previous = await this.storage.loadPeerIdentityKey(peerId);
+    }
+
+    if (previous === publicKeyBase64) {
+      this.peerIdentityKeys.set(peerId, publicKeyBase64);
+      return;
+    }
+
+    if (previous && previous !== publicKeyBase64) {
+      const localPub = await this.getIdentityPublicKey();
+      const [previousFingerprint, newFingerprint] = await Promise.all([
+        generateSafetyFingerprint(this.clientId, localPub, peerId, previous),
+        generateSafetyFingerprint(this.clientId, localPub, peerId, publicKeyBase64),
+      ]);
+      for (const listener of this.safetyNumberChangedListeners) {
+        listener({
+          peerId,
+          previousPublicKey: previous,
+          newPublicKey: publicKeyBase64,
+          previousFingerprint,
+          newFingerprint,
+        });
+      }
+    }
+
+    this.peerIdentityKeys.set(peerId, publicKeyBase64);
+    if (this.storage.savePeerIdentityKey) {
+      await this.storage.savePeerIdentityKey(peerId, publicKeyBase64);
+    }
   }
 
   /**
@@ -285,18 +377,20 @@ export class EdgeRelayClient {
   }
 
   /**
-   * Generates a Signal-style 60-digit cryptographic safety fingerprint for a peer session.
+   * Generates a Signal-style 60-digit cryptographic safety fingerprint for a peer
+   * derived strictly from both peers' long-term identity public keys (never ephemeral keys or rk).
    */
   public async getSafetyFingerprint(peerId: string): Promise<SafetyFingerprint> {
-    const ratchet = await this.getOrCreateRatchet(peerId);
-    const state = await ratchet.exportState();
-    const remoteKey = state.dhrPublic || state.rk;
-    return await generateSafetyFingerprint(
-      this.clientId,
-      state.dhsPublic,
-      peerId,
-      remoteKey
-    );
+    const localPub = await this.getIdentityPublicKey();
+    let remotePub = this.peerIdentityKeys.get(peerId) || null;
+    if (!remotePub && this.storage.loadPeerIdentityKey) {
+      remotePub = await this.storage.loadPeerIdentityKey(peerId);
+      if (remotePub) this.peerIdentityKeys.set(peerId, remotePub);
+    }
+    if (!remotePub) {
+      throw new Error(`Peer identity key not yet known for '${peerId}'`);
+    }
+    return await generateSafetyFingerprint(this.clientId, localPub, peerId, remotePub);
   }
 
   /**
@@ -305,9 +399,11 @@ export class EdgeRelayClient {
   public async sendMessage(to: string, text: string): Promise<StoredMessage> {
     const mid = `msg_${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 11)}`}`;
     const ratchet = await this.getOrCreateRatchet(to);
+    const localIdentityPub = await this.getIdentityPublicKey();
 
-    // Encrypt locally on device (Double Ratchet)
+    // Encrypt locally on device (Double Ratchet) and attach long-term identity public key for TOFU
     const envelope: EncryptedEnvelope = await ratchet.encrypt(text);
+    envelope.id_pub = localIdentityPub;
     await this.saveRatchet(to, ratchet);
 
     const storedMsg: StoredMessage = {
@@ -455,6 +551,9 @@ export class EdgeRelayClient {
 
   private async handleDeliverPacket(packet: DeliverPacket): Promise<void> {
     try {
+      if (packet.payload?.id_pub && typeof packet.payload.id_pub === "string") {
+        await this.setPeerIdentityKey(packet.from, packet.payload.id_pub);
+      }
       const ratchet = await this.getOrCreateRatchet(packet.from);
       const decryptedText = await ratchet.decrypt(packet.payload);
       await this.saveRatchet(packet.from, ratchet);

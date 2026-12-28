@@ -56,6 +56,19 @@ export async function generateKeyPair(): Promise<CryptoKeyPair> {
 }
 
 /**
+ * Generates a long-term ECDH P-256 identity key pair with a non-extractable private key.
+ * IndexedDB stores non-extractable CryptoKeys via structured clone; the public key remains exportable.
+ */
+export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
+  const s = getSubtle();
+  return (await s.generateKey(
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    ["deriveKey", "deriveBits"]
+  )) as CryptoKeyPair;
+}
+
+/**
  * Exports a public key to a Base64 SPKI string.
  */
 export async function exportPublicKey(key: CryptoKey): Promise<string> {

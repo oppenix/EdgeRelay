@@ -18,11 +18,20 @@ async function main() {
   function addLog(tag: string, typeClass: string, title: string, detail: string) {
     const entry = document.createElement("div");
     entry.className = "log-entry";
-    entry.innerHTML = `
-      <span class="log-tag ${typeClass}">${tag}</span>
-      <div style="font-weight: 500;">${title}</div>
-      <div class="log-cipher">${detail}</div>
-    `;
+
+    const tagEl = document.createElement("span");
+    tagEl.className = `log-tag ${typeClass}`;
+    tagEl.textContent = tag;
+
+    const titleEl = document.createElement("div");
+    titleEl.style.fontWeight = "500";
+    titleEl.textContent = title;
+
+    const detailEl = document.createElement("div");
+    detailEl.className = "log-cipher";
+    detailEl.textContent = detail;
+
+    entry.append(tagEl, titleEl, detailEl);
     logsContainer.prepend(entry);
   }
 
@@ -31,16 +40,26 @@ async function main() {
     msg.className = `message ${isSelf ? 'outgoing' : 'incoming'}`;
     if (mid) msg.dataset.mid = mid;
 
-    const tickStr = status === 'read' ? '✓✓' : status === 'delivered' ? '✓✓' : '✓';
-    const tickClass = status === 'read' ? 'read' : status === 'delivered' ? 'delivered' : '';
+    const textEl = document.createElement("div");
+    textEl.textContent = text;
 
-    msg.innerHTML = `
-      <div>${text}</div>
-      <div class="msg-meta">
-        <span>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        ${isSelf ? `<span class="tick ${tickClass}">${tickStr}</span>` : ''}
-      </div>
-    `;
+    const metaEl = document.createElement("div");
+    metaEl.className = "msg-meta";
+
+    const timeEl = document.createElement("span");
+    timeEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    metaEl.appendChild(timeEl);
+
+    if (isSelf) {
+      const tickEl = document.createElement("span");
+      const tickStr = status === 'read' ? '✓✓' : status === 'delivered' ? '✓✓' : '✓';
+      const tickClass = status === 'read' ? 'read' : status === 'delivered' ? 'delivered' : '';
+      tickEl.className = `tick ${tickClass}`;
+      tickEl.textContent = tickStr;
+      metaEl.appendChild(tickEl);
+    }
+
+    msg.append(textEl, metaEl);
     container.appendChild(msg);
     container.scrollTop = container.scrollHeight;
   }

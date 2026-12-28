@@ -166,6 +166,7 @@ async function decryptAesGcm(ciphertextBase64, ivBase64, keyBytes) {
 
 // packages/core/src/crypto/ratchet.ts
 var MAX_SKIP = 100;
+var MAX_SKIPPED_KEYS = 1e3;
 var DoubleRatchet = class _DoubleRatchet {
   // DH Ratchet keys
   dhs;
@@ -325,6 +326,12 @@ var DoubleRatchet = class _DoubleRatchet {
       const skippedMsgKey = step.slice(32, 64);
       if (this.dhr) {
         const dhrStr = await exportPublicKey(this.dhr);
+        if (this.skippedKeys.size >= MAX_SKIPPED_KEYS) {
+          const oldestKey = this.skippedKeys.keys().next().value;
+          if (oldestKey !== void 0) {
+            this.skippedKeys.delete(oldestKey);
+          }
+        }
         this.skippedKeys.set(`${dhrStr}:${this.nr}`, skippedMsgKey);
       }
       this.nr++;
@@ -389,26 +396,38 @@ async function main() {
   function addLog(tag, typeClass, title, detail) {
     const entry = document.createElement("div");
     entry.className = "log-entry";
-    entry.innerHTML = `
-      <span class="log-tag ${typeClass}">${tag}</span>
-      <div style="font-weight: 500;">${title}</div>
-      <div class="log-cipher">${detail}</div>
-    `;
+    const tagEl = document.createElement("span");
+    tagEl.className = `log-tag ${typeClass}`;
+    tagEl.textContent = tag;
+    const titleEl = document.createElement("div");
+    titleEl.style.fontWeight = "500";
+    titleEl.textContent = title;
+    const detailEl = document.createElement("div");
+    detailEl.className = "log-cipher";
+    detailEl.textContent = detail;
+    entry.append(tagEl, titleEl, detailEl);
     logsContainer.prepend(entry);
   }
   function renderMessage(container, text, isSelf, status = "stored", mid = "") {
     const msg = document.createElement("div");
     msg.className = `message ${isSelf ? "outgoing" : "incoming"}`;
     if (mid) msg.dataset.mid = mid;
-    const tickStr = status === "read" ? "\u2713\u2713" : status === "delivered" ? "\u2713\u2713" : "\u2713";
-    const tickClass = status === "read" ? "read" : status === "delivered" ? "delivered" : "";
-    msg.innerHTML = `
-      <div>${text}</div>
-      <div class="msg-meta">
-        <span>${(/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-        ${isSelf ? `<span class="tick ${tickClass}">${tickStr}</span>` : ""}
-      </div>
-    `;
+    const textEl = document.createElement("div");
+    textEl.textContent = text;
+    const metaEl = document.createElement("div");
+    metaEl.className = "msg-meta";
+    const timeEl = document.createElement("span");
+    timeEl.textContent = (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    metaEl.appendChild(timeEl);
+    if (isSelf) {
+      const tickEl = document.createElement("span");
+      const tickStr = status === "read" ? "\u2713\u2713" : status === "delivered" ? "\u2713\u2713" : "\u2713";
+      const tickClass = status === "read" ? "read" : status === "delivered" ? "delivered" : "";
+      tickEl.className = `tick ${tickClass}`;
+      tickEl.textContent = tickStr;
+      metaEl.appendChild(tickEl);
+    }
+    msg.append(textEl, metaEl);
     container.appendChild(msg);
     container.scrollTop = container.scrollHeight;
   }

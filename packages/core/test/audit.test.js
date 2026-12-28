@@ -202,6 +202,40 @@ test("CORE-14: parsePacket rejects invalid signal_type in SIGNAL_RTC", () => {
   );
 });
 
+test("CORE-16: parsePacket accepts both canonical session_token and legacy token on HELLO", () => {
+  const canonical = parsePacket(
+    JSON.stringify({ t: "HELLO", v: "1.0", client_id: "alice", device_id: "d1", session_token: "tok-new" })
+  );
+  assert.equal(canonical.session_token, "tok-new");
+
+  const legacy = parsePacket(
+    JSON.stringify({ t: "HELLO", v: "1.0", client_id: "alice", device_id: "d1", token: "tok-old" })
+  );
+  assert.equal(legacy.session_token, "tok-old");
+});
+
+test("CORE-17: parsePacket roundtrips all ERWP/1.0 core packet types", () => {
+  const corePackets = [
+    { t: "HELLO", v: "1.0", client_id: "alice", device_id: "d1", session_token: "s1" },
+    { t: "READY", heartbeat_interval: 30, server_time: 1000 },
+    { t: "SEND", mid: "m1", to: "bob", payload: { dh_pub: "a", n: 0, pn: 0, iv: "b", ciphertext: "c" }, ephemeral: false },
+    { t: "DELIVER", mid: "m1", from: "alice", payload: { dh_pub: "a", n: 0, pn: 0, iv: "b", ciphertext: "c" }, timestamp: 1001 },
+    { t: "ACK", mid: "m1", to: "alice", from: "bob", status: "delivered" },
+    { t: "TYPING", to: "bob", from: "alice", is_typing: true },
+    { t: "PRESENCE", user_id: "bob", status: "online", last_seen: 1002, action: undefined, user_ids: undefined, online: undefined },
+    { t: "SIGNAL_RTC", to: "bob", from: "alice", sid: "s1", signal_type: "offer", data: { sdp: "v=0" } },
+    { t: "PING" },
+    { t: "PONG" },
+    { t: "ERROR", code: "RATE_LIMITED", message: "slow down" },
+  ];
+
+  for (const p of corePackets) {
+    const parsed = parsePacket(serializePacket(p));
+    assert.equal(parsed.t, p.t);
+    assert.deepEqual(JSON.parse(JSON.stringify(parsed)), JSON.parse(JSON.stringify(p)));
+  }
+});
+
 test("CORE-15: parsePacket roundtrips all ERWP-GROUP/0.1 packet types", () => {
   const packets = [
     { t: "GROUP_CREATE", group_id: "g1", name: "Alpha", members: ["alice", "bob"] },

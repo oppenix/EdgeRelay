@@ -46,12 +46,18 @@ export function parsePacket(raw: string): ErwpPacket {
       if (typeof packet.device_id !== "string" || !packet.device_id.trim()) {
         throw new ProtocolError("INVALID_HELLO", "Missing or invalid 'device_id'");
       }
+      const sessionToken =
+        typeof packet.session_token === "string"
+          ? packet.session_token
+          : typeof packet.token === "string"
+            ? packet.token
+            : undefined;
       return {
         t: "HELLO",
         v: (packet.v as typeof ERWP_VERSION) || ERWP_VERSION,
         client_id: packet.client_id.trim(),
         device_id: packet.device_id.trim(),
-        token: typeof packet.token === "string" ? packet.token : undefined,
+        ...(sessionToken !== undefined ? { session_token: sessionToken } : {}),
       };
     }
 

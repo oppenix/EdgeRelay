@@ -26,12 +26,15 @@ export interface EncryptedEnvelope {
 
 /**
  * HELLO: Client initiates connection and registers identity.
+ * Canonical auth field is `session_token`; legacy `token` is accepted on receive.
  */
 export interface HelloPacket {
   t: "HELLO";
   v: typeof ERWP_VERSION;
   client_id: string;
   device_id: string;
+  session_token?: string;
+  /** @deprecated Legacy alias for `session_token`; accepted on receive for backward compatibility. */
   token?: string;
 }
 
@@ -240,4 +243,29 @@ export type ErwpPacket =
   | GroupDeliverPacket
   | GroupEventPacket
   | GroupInfoPacket;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Canonical aliases (merged from deprecated packets.ts)
+// ─────────────────────────────────────────────────────────────────────────────
+export type PacketType = ErwpPacket["t"];
+export type DeliveryStatus = "stored" | "queued" | "delivered" | "read";
+export type EncryptedEnvelopePayload = Partial<EncryptedEnvelope> & {
+  dh_key?: string;
+  iv: string;
+  ciphertext: string;
+  ratchet_step?: number;
+  [key: string]: unknown;
+};
+export type HelloFrame = HelloPacket;
+export type ReadyFrame = ReadyPacket;
+export type SendFrame = SendPacket;
+export type DeliverFrame = DeliverPacket;
+export type AckFrame = AckPacket;
+export type TypingFrame = TypingPacket;
+export type SignalRtcFrame = SignalRtcPacket;
+export type PresenceFrame = PresencePacket;
+export type PingFrame = PingPacket;
+export type PongFrame = PongPacket;
+export type ErrorFrame = ErrorPacket;
+export type ErwpFrame = ErwpPacket;
 

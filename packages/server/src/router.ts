@@ -87,13 +87,18 @@ export function parseInboundPacket(
           ? frame.device_id.trim()
           : "default";
 
+      const sessionToken =
+        typeof frame.session_token === "string"
+          ? frame.session_token
+          : typeof frame.token === "string"
+            ? frame.token
+            : undefined;
       return {
         t: "HELLO",
         v: "1.0",
         client_id: frame.client_id.trim(),
         device_id: deviceId,
-        session_token:
-          typeof frame.session_token === "string" ? frame.session_token : undefined
+        session_token: sessionToken
       };
     }
 

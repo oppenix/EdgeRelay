@@ -1,24 +1,12 @@
 import { loadBrokerConfig } from "./config.js";
 import { MailboxDurableObject } from "./mailbox.js";
-import { TokenBucketRateLimiter } from "./rate-limiter.js";
+import { TokenBucketRateLimiter, constantTimeEqual } from "./rate-limiter.js";
 import type { Env } from "./types.js";
 
 export { MailboxDurableObject };
 
 const edgeHandshakeLimiter = new TokenBucketRateLimiter(30, 5);
 let lastLimiterCleanup = 0;
-
-function constantTimeEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.byteLength !== bb.byteLength) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.byteLength; i++) {
-    diff |= ab[i] ^ bb[i];
-  }
-  return diff === 0;
-}
 
 export default {
   async fetch(

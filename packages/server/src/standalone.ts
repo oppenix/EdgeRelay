@@ -28,6 +28,13 @@ import {
   GroupPacketParseError,
   type DOStorage,
 } from "./group-broadcast.ts";
+import { TokenBucketRateLimiter, constantTimeEqual } from "./rate-limiter.ts";
+
+export interface StandaloneServerOptions {
+  authSecret?: string;
+  rateLimitCapacity?: number;
+  rateLimitRefillPerSec?: number;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,9 +67,16 @@ export class StandaloneRelayServer {
 
   private pruneInterval: NodeJS.Timeout | null = null;
   private startTime: number = Date.now();
+  private readonly authSecret?: string;
+  private readonly rateLimiter: TokenBucketRateLimiter;
 
-  constructor(port: number = 3000) {
+  constructor(port: number = 3000, options: StandaloneServerOptions = {}) {
     this.port = port;
+    this.authSecret = options.authSecret ?? (process.env.AUTH_SECRET?.trim() || undefined);
+    this.rateLimiter = new TokenBucketRateLimiter(
+      options.rateLimitCapacity ?? 60,
+      options.rateLimitRefillPerSec ?? 10
+    );
 
     const groupStorage: DOStorage = {
       get: async <T>(key: string): Promise<T | undefined> => this.groupStore.get(key) as T | undefined,
@@ -116,8 +130,26 @@ export class StandaloneRelayServer {
       res.end("Not Found");
     });
 
-    // 2. Attach WebSocket server with max payload protection (64 KB)
-    this.wss = new WebSocketServer({ server: this.server, maxPayload: 64 * 1024 });
+    // 2. Attach WebSocket server with max payload protection (64 KB) and optional AUTH_SECRET check
+    // Note: AUTH_SECRET is checked strictly via Authorization: Bearer header (never URL query params).
+    this.wss = new WebSocketServer({
+      server: this.server,
+      maxPayload: 64 * 1024,
+      verifyClient: (info, callback) => {
+        if (!this.authSecret) {
+          callback(true);
+          return;
+        }
+        const authHeader = info.req.headers.authorization || "";
+        const match = authHeader.match(/^Bearer\s+(.+)$/i);
+        const token = match ? match[1].trim() : "";
+        if (!token || !constantTimeEqual(token, this.authSecret)) {
+          callback(false, 401, "Unauthorized");
+          return;
+        }
+        callback(true);
+      },
+    });
 
     this.wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
       this.handleConnection(ws, req);
@@ -164,6 +196,17 @@ export class StandaloneRelayServer {
     } catch {}
 
     ws.on("message", async (raw: unknown) => {
+      const rateKey = clientId || req.socket.remoteAddress || "anonymous";
+      const rateCheck = this.rateLimiter.consume(rateKey);
+      if (!rateCheck.allowed) {
+        this.sendFrame(ws, {
+          t: "ERROR",
+          code: "RATE_LIMITED",
+          message: "Rate limit exceeded. Please slow down.",
+        });
+        return;
+      }
+
       try {
         const str = typeof raw === "string" ? raw : raw?.toString() || "";
         let json: any = null;
@@ -461,6 +504,7 @@ export class StandaloneRelayServer {
 
   private pruneExpiredMessages() {
     const now = Date.now();
+    this.rateLimiter.cleanup(5 * 60 * 1000, now);
     for (const [userId, queue] of this.mailbox.entries()) {
       const active = queue.filter((m) => m.expiresAt > now);
       if (active.length === 0) {
@@ -586,7 +630,13 @@ export class StandaloneRelayServer {
         console.log(`⚡ EdgeRelay Standalone Server running on http://0.0.0.0:${this.port}`);
         console.log(`🔌 WebSocket Endpoint: ws://localhost:${this.port}`);
         console.log(`🩺 Health check: http://localhost:${this.port}/health`);
-        console.log(`💳 Credit Card Required: NONE (100% Free Self-Hostable)`);
+        if (!this.authSecret) {
+          console.warn(
+            `⚠️  [WARNING] AUTH_SECRET is not set. This relay is OPEN to anyone. Set AUTH_SECRET if your relay is public.`
+          );
+        } else {
+          console.log(`🔒 Auth: AUTH_SECRET enabled (Authorization: Bearer header required on WS upgrade)`);
+        }
         resolve();
       });
     });

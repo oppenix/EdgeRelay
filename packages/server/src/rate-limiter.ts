@@ -80,3 +80,18 @@ export class TokenBucketRateLimiter {
     return this.buckets.size;
   }
 }
+
+/**
+ * Constant-time string comparison to avoid timing side-channels when validating secrets.
+ */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.byteLength !== bb.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.byteLength; i++) {
+    diff |= ab[i] ^ bb[i];
+  }
+  return diff === 0;
+}

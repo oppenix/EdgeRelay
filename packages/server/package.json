@@ -1,12 +1,28 @@
 {
   "name": "@edgerelay/server",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "EdgeRelay serverless broker using Cloudflare WebSocket Hibernation and Durable Object ephemeral mailboxes",
   "private": false,
   "type": "module",
-  "main": "src/worker.ts",
-  "types": "src/worker.ts",
+  "main": "./dist/worker.js",
+  "types": "./dist/worker.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "wrangler.toml"
+  ],
+  "exports": {
+    ".": {
+      "import": "./dist/worker.js",
+      "types": "./dist/worker.d.ts"
+    },
+    "./standalone": {
+      "import": "./dist/standalone.js",
+      "types": "./dist/standalone.d.ts"
+    }
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "start": "node --experimental-strip-types src/standalone.ts",
     "standalone": "node --experimental-strip-types src/standalone.ts",
     "dev": "node --experimental-strip-types src/standalone.ts",
@@ -31,6 +47,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@edgerelay/core": "*",
     "ws": "^8.18.0"
   }
 }

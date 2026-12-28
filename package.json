@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "node --experimental-strip-types packages/server/src/standalone.ts",
     "start": "node --experimental-strip-types packages/server/src/standalone.ts",
-    "build": "node --experimental-strip-types --check packages/server/src/standalone.ts && node --check examples/web-demo/bundle.js",
+    "build": "npm --workspace=@edgerelay/core run build && npm --workspace=@edgerelay/client run build && npm --workspace=@edgerelay/react run build && npm --workspace=@edgerelay/server run build && node --check examples/web-demo/bundle.js",
     "lint": "biome lint packages examples/web-demo/app.ts",
     "format": "biome format --write packages examples/web-demo/app.ts",
     "check": "biome check packages examples/web-demo/app.ts",

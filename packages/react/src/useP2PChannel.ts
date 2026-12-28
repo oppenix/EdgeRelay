@@ -4,7 +4,7 @@ import type {
   P2PConnectionState,
   P2PTransferProgress,
   P2PCompletedFile,
-} from "../../client/src/index.ts";
+} from "@edgerelay/client";
 
 export interface UseP2PChannelOptions {
   peerId: string;

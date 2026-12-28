@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useEdgeRelay } from "./EdgeRelayContext.tsx";
-import type { StoredMessage, ConnectionState } from "../../client/src/index.ts";
-import type { SafetyFingerprint } from "../../core/src/index.ts";
+import type { StoredMessage, ConnectionState } from "@edgerelay/client";
+import type { SafetyFingerprint } from "@edgerelay/core";
 
 export interface UseChatOptions {
   withUserId: string;

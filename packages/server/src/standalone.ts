@@ -21,7 +21,7 @@ import {
   type TypingPacket,
   type PresencePacket,
   type SignalRtcPacket,
-} from "../../core/src/index.ts";
+} from "@edgerelay/core";
 import {
   GroupBroadcastMixin,
   parseGroupPacket,

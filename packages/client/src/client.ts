@@ -11,7 +11,7 @@ import {
   type TypingPacket,
   type PresencePacket,
   type SignalRtcPacket,
-} from "../../core/src/index.ts";
+} from "@edgerelay/core";
 import { ConnectionManager, type ConnectionState } from "./connection.ts";
 import { type StorageAdapter, type StoredIdentityKey, type StoredMessage } from "./storage/interface.ts";
 import { IndexedDbStorageAdapter } from "./storage/indexeddb.ts";

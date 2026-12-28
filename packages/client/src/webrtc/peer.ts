@@ -5,7 +5,7 @@
  */
 
 import { RtcSignalingBridge, type RtcSignalEvent, type SignalingTransport } from "./signaling.ts";
-import { bufferToBase64, base64ToBuffer } from "../../../core/src/index.ts";
+import { bufferToBase64, base64ToBuffer } from "@edgerelay/core";
 
 export type P2PConnectionState = "idle" | "connecting" | "connected" | "closed" | "error";
 

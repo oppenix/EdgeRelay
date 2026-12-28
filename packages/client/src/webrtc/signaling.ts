@@ -4,7 +4,7 @@
  * resilient WebSocket channel (`SIGNAL_RTC` packets).
  */
 
-import type { SignalRtcPacket } from "../../../core/src/index.ts";
+import type { SignalRtcPacket } from "@edgerelay/core";
 
 export type RtcSignalType = SignalRtcPacket["signal_type"];
 

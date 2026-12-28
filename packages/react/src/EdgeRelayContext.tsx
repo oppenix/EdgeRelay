@@ -1,6 +1,6 @@
 import type React from "react";
 import { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
-import { EdgeRelayClient, type ConnectionState, type StorageAdapter } from "../../client/src/index.ts";
+import { EdgeRelayClient, type ConnectionState, type StorageAdapter } from "@edgerelay/client";
 
 export interface EdgeRelayContextValue {
   client: EdgeRelayClient;

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useEdgeRelay } from "./EdgeRelayContext.tsx";
-import type { ConnectionState } from "../../client/src/index.ts";
+import type { ConnectionState } from "@edgerelay/client";
 
 export interface GroupMessage {
   mid: string;

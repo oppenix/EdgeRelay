@@ -21,14 +21,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build all packages
+        run: npm run build
+
       - name: Lint with Biome
         run: npm run lint
 
       - name: Typecheck all packages
         run: npm run typecheck
-
-      - name: Build & syntax check
-        run: npm run build
 
       - name: Run core and client tests
         run: npm test

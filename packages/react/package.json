@@ -7,7 +7,9 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "README.md"
   ],
   "exports": {
     ".": {
@@ -16,16 +18,38 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@edgerelay/core": "*",
-    "@edgerelay/client": "*"
+    "@edgerelay/core": "^1.0.0",
+    "@edgerelay/client": "^1.0.0"
   },
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   },
+  "keywords": [
+    "edgerelay",
+    "react",
+    "hooks",
+    "realtime",
+    "chat",
+    "e2ee",
+    "webrtc"
+  ],
   "author": "EdgeRelay Contributors",
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/preamruthish/EdgeRelay.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/preamruthish/EdgeRelay#readme",
+  "bugs": {
+    "url": "https://github.com/preamruthish/EdgeRelay/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

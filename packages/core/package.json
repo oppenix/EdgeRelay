@@ -7,7 +7,9 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "README.md"
   ],
   "exports": {
     ".": {
@@ -25,6 +27,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build",
     "test": "node --test test/*.test.js"
   },
   "keywords": [
@@ -37,5 +40,17 @@
     "websocket"
   ],
   "author": "EdgeRelay Contributors",
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/preamruthish/EdgeRelay.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/preamruthish/EdgeRelay#readme",
+  "bugs": {
+    "url": "https://github.com/preamruthish/EdgeRelay/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

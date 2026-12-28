@@ -7,7 +7,9 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "README.md"
   ],
   "exports": {
     ".": {
@@ -20,12 +22,34 @@
     }
   },
   "dependencies": {
-    "@edgerelay/core": "*"
+    "@edgerelay/core": "^1.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build",
     "test": "node --experimental-strip-types --test test/*.test.js"
   },
+  "keywords": [
+    "edgerelay",
+    "client",
+    "websocket",
+    "webrtc",
+    "e2ee",
+    "indexeddb",
+    "realtime"
+  ],
   "author": "EdgeRelay Contributors",
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/preamruthish/EdgeRelay.git",
+    "directory": "packages/client"
+  },
+  "homepage": "https://github.com/preamruthish/EdgeRelay#readme",
+  "bugs": {
+    "url": "https://github.com/preamruthish/EdgeRelay/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

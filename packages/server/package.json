@@ -8,6 +8,7 @@
   "types": "./dist/worker.d.ts",
   "files": [
     "dist",
+    "LICENSE",
     "README.md",
     "wrangler.toml"
   ],
@@ -23,6 +24,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build",
     "start": "node --experimental-strip-types src/standalone.ts",
     "standalone": "node --experimental-strip-types src/standalone.ts",
     "dev": "node --experimental-strip-types src/standalone.ts",
@@ -40,6 +42,18 @@
     "realtime"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/preamruthish/EdgeRelay.git",
+    "directory": "packages/server"
+  },
+  "homepage": "https://github.com/preamruthish/EdgeRelay#readme",
+  "bugs": {
+    "url": "https://github.com/preamruthish/EdgeRelay/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
     "@types/node": "^22.0.0",
@@ -47,7 +61,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@edgerelay/core": "*",
+    "@edgerelay/core": "^1.0.0",
     "ws": "^8.18.0"
   }
 }

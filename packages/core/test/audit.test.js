@@ -15,7 +15,7 @@ import {
   parsePacket,
   serializePacket,
   ProtocolError,
-} from "../src/index.ts";
+} from "../dist/index.js";
 
 // ── Keys & Base64 ──────────────────────────────────────────────────────────
 

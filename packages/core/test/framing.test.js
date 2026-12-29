@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePacket, serializePacket, ProtocolError } from "../src/protocol/index.ts";
+import { parsePacket, serializePacket, ProtocolError } from "../dist/protocol/index.js";
 
 test("ERWP Framing - HELLO Packet serialize and parse", () => {
   const hello = {

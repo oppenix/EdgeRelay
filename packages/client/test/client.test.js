@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { WebSocket as WsNode } from "ws";
-import { MemoryStorageAdapter } from "../src/storage/memory.ts";
-import { ConnectionManager } from "../src/connection.ts";
-import { EdgeRelayClient } from "../src/client.ts";
-import { StandaloneRelayServer } from "../../server/src/standalone.ts";
+import { MemoryStorageAdapter } from "../dist/storage/memory.js";
+import { ConnectionManager } from "../dist/connection.js";
+import { EdgeRelayClient } from "../dist/client.js";
+import { StandaloneRelayServer } from "../../server/dist/standalone.js";
 
 // Ensure globalThis.WebSocket is available for Node.js tests
 if (typeof globalThis.WebSocket === "undefined") {

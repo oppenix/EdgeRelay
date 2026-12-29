@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EdgeRelayClient } from "../src/client.ts";
-import { MemoryStorageAdapter } from "../src/storage/memory.ts";
-import { generateKeyPair, exportPublicKey } from "../../core/src/index.ts";
+import { EdgeRelayClient } from "../dist/client.js";
+import { MemoryStorageAdapter } from "../dist/storage/memory.js";
+import { generateKeyPair, exportPublicKey } from "../../core/dist/index.js";
 
 test("ID-01: generates persistent identity key pair once and reuses across reconnects", async () => {
   const storage = new MemoryStorageAdapter();

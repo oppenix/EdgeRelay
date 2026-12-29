@@ -8,7 +8,7 @@ import {
   decryptAesGcm,
   DoubleRatchet,
   generateSafetyFingerprint,
-} from "../src/crypto/index.ts";
+} from "../dist/crypto/index.js";
 
 test("Crypto Keys - Key generation and export/import roundtrip", async () => {
   const keyPair = await generateKeyPair();

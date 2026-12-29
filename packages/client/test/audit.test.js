@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ConnectionManager } from "../src/connection.ts";
-import { MemoryStorageAdapter } from "../src/storage/memory.ts";
-import { EdgeRelayClient } from "../src/client.ts";
+import { ConnectionManager } from "../dist/connection.js";
+import { MemoryStorageAdapter } from "../dist/storage/memory.js";
+import { EdgeRelayClient } from "../dist/client.js";
 
 test("CLI-01: ConnectionManager appends token query param on connect", () => {
   const originalWs = globalThis.WebSocket;

@@ -4,6 +4,7 @@ import { TokenBucketRateLimiter, constantTimeEqual } from "./rate-limiter.js";
 import type { Env } from "./types.js";
 
 export { MailboxDurableObject };
+export { TokenBucketRateLimiter, constantTimeEqual } from "./rate-limiter.js";
 
 const edgeHandshakeLimiter = new TokenBucketRateLimiter(30, 5);
 let lastLimiterCleanup = 0;

@@ -319,6 +319,54 @@ export function parsePacket(raw: string): ErwpPacket {
       };
     }
 
+    case "REVOKE_DEVICE": {
+      if (typeof packet.target_device_id !== "string" || !packet.target_device_id.trim()) {
+        throw new ProtocolError("INVALID_REVOKE_DEVICE", "Missing 'target_device_id' in REVOKE_DEVICE");
+      }
+      return {
+        t: "REVOKE_DEVICE",
+        target_device_id: packet.target_device_id.trim(),
+      };
+    }
+
+    case "SESSION_REVOKED": {
+      return {
+        t: "SESSION_REVOKED",
+        ...(typeof packet.device_id === "string" ? { device_id: packet.device_id } : {}),
+        ...(typeof packet.reason === "string" ? { reason: packet.reason } : {}),
+        timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
+      };
+    }
+
+    case "DEVICE_REVOKED_NOTICE": {
+      if (typeof packet.device_id !== "string" || !packet.device_id.trim()) {
+        throw new ProtocolError(
+          "INVALID_DEVICE_REVOKED_NOTICE",
+          "Missing 'device_id' in DEVICE_REVOKED_NOTICE"
+        );
+      }
+      return {
+        t: "DEVICE_REVOKED_NOTICE",
+        device_id: packet.device_id.trim(),
+        timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
+      };
+    }
+
+    case "DEVICE_SESSION_UPDATE": {
+      if (typeof packet.device_id !== "string" || !packet.device_id.trim()) {
+        throw new ProtocolError(
+          "INVALID_DEVICE_SESSION_UPDATE",
+          "Missing 'device_id' in DEVICE_SESSION_UPDATE"
+        );
+      }
+      return {
+        t: "DEVICE_SESSION_UPDATE",
+        device_id: packet.device_id.trim(),
+        online: Boolean(packet.online),
+        timestamp: typeof packet.timestamp === "number" ? packet.timestamp : Date.now(),
+      };
+    }
+
     default:
       throw new ProtocolError("UNKNOWN_TYPE", `Unrecognized ERWP frame type: ${type}`);
   }

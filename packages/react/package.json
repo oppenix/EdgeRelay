@@ -1,6 +1,6 @@
 {
   "name": "@edgerelay/react",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Declarative React hooks and context providers for EdgeRelay real-time messaging",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,8 +22,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@edgerelay/core": "^1.0.0",
-    "@edgerelay/client": "^1.0.0"
+    "@edgerelay/core": "^1.1.0",
+    "@edgerelay/client": "^1.1.0"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

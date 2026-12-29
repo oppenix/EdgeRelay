@@ -9,6 +9,7 @@ export interface StoredMessage {
   isSelf: boolean;
   timestamp: number;
   status: MessageStatus;
+  metadata?: Record<string, unknown>;
 }
 
 export interface StoredConversation {
@@ -16,6 +17,7 @@ export interface StoredConversation {
   lastMessage?: string;
   lastMessageTimestamp?: number;
   unreadCount: number;
+  metadata?: Record<string, unknown>;
 }
 
 export interface StoredIdentityKey {

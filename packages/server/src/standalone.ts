@@ -5,6 +5,7 @@
  */
 
 import http from "node:http";
+import type { Duplex } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ import {
   type TypingPacket,
   type PresencePacket,
   type SignalRtcPacket,
+  type RevokeDevicePacket,
 } from "@edgerelay/core";
 import {
   GroupBroadcastMixin,
@@ -30,11 +32,29 @@ import {
 } from "./group-broadcast.ts";
 import { TokenBucketRateLimiter, constantTimeEqual } from "./rate-limiter.ts";
 
+export { TokenBucketRateLimiter, constantTimeEqual };
+
 export interface StandaloneServerOptions {
   authSecret?: string;
   rateLimitCapacity?: number;
   rateLimitRefillPerSec?: number;
+  /** Attach to an existing HTTP/Express server via handleUpgrade() instead of creating a new server. */
+  noServer?: boolean;
+  /** WebSocket upgrade path when using noServer (default: "/relay"). */
+  path?: string;
+  /** Pluggable token verification callback (supports sync or async verification). */
+  verifyToken?: (
+    token: string | undefined,
+    clientId: string,
+    deviceId?: string
+  ) => boolean | Promise<boolean>;
+  /** When true (and verifyToken is set), reject missing tokens with 4001 and defer registration until HELLO validates. */
+  requireAuth?: boolean;
 }
+
+type ErwpWebSocket = WebSocket & {
+  _erwp?: { clientId: string; deviceId: string; authenticated: boolean };
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,9 +71,13 @@ export interface QueuedEnvelope {
 }
 
 export class StandaloneRelayServer {
-  private server: http.Server;
+  private server: http.Server | null = null;
   private wss: WebSocketServer;
   private port: number;
+  private readonly noServer: boolean;
+  private readonly wsPath: string;
+  private readonly verifyToken?: StandaloneServerOptions["verifyToken"];
+  private readonly requireAuth: boolean;
 
   // Active in-memory socket registry: clientId -> Map<deviceId, WebSocket>
   private connections: Map<string, Map<string, WebSocket>> = new Map();
@@ -72,6 +96,10 @@ export class StandaloneRelayServer {
 
   constructor(port: number = 3000, options: StandaloneServerOptions = {}) {
     this.port = port;
+    this.noServer = Boolean(options.noServer);
+    this.wsPath = options.path ?? "/relay";
+    this.verifyToken = options.verifyToken;
+    this.requireAuth = Boolean(options.requireAuth);
     this.authSecret = options.authSecret ?? (process.env.AUTH_SECRET?.trim() || undefined);
     this.rateLimiter = new TokenBucketRateLimiter(
       options.rateLimitCapacity ?? 60,
@@ -97,59 +125,64 @@ export class StandaloneRelayServer {
       7 * 24 * 60 * 60 * 1000
     );
 
-    // 1. Create HTTP server for web demo & health checks
-    this.server = http.createServer((req, res) => {
-      const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    // 1 & 2. Attach WebSocket server either in noServer mode (Express/PeerJS) or standalone HTTP server
+    if (this.noServer) {
+      this.wss = new WebSocketServer({
+        noServer: true,
+        maxPayload: 64 * 1024,
+      });
+    } else {
+      this.server = http.createServer((req, res) => {
+        const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
-      if (url.pathname === "/health") {
-        const stats = this.getStats();
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(stats, null, 2));
-        return;
-      }
-
-      if (url.pathname === "/" || url.pathname === "/index.html") {
-        const htmlPath = path.join(WEB_DEMO_DIR, "index.html");
-        if (fs.existsSync(htmlPath)) {
-          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-          res.end(fs.readFileSync(htmlPath));
+        if (url.pathname === "/health") {
+          const stats = this.getStats();
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(stats, null, 2));
           return;
         }
-      }
 
-      if (url.pathname === "/bundle.js") {
-        const jsPath = path.join(WEB_DEMO_DIR, "bundle.js");
-        if (fs.existsSync(jsPath)) {
-          res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
-          res.end(fs.readFileSync(jsPath));
-          return;
+        if (url.pathname === "/" || url.pathname === "/index.html") {
+          const htmlPath = path.join(WEB_DEMO_DIR, "index.html");
+          if (fs.existsSync(htmlPath)) {
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+            res.end(fs.readFileSync(htmlPath));
+            return;
+          }
         }
-      }
 
-      res.writeHead(404, { "Content-Type": "text/plain" });
-      res.end("Not Found");
-    });
+        if (url.pathname === "/bundle.js") {
+          const jsPath = path.join(WEB_DEMO_DIR, "bundle.js");
+          if (fs.existsSync(jsPath)) {
+            res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+            res.end(fs.readFileSync(jsPath));
+            return;
+          }
+        }
 
-    // 2. Attach WebSocket server with max payload protection (64 KB) and optional AUTH_SECRET check
-    // Note: AUTH_SECRET is checked strictly via Authorization: Bearer header (never URL query params).
-    this.wss = new WebSocketServer({
-      server: this.server,
-      maxPayload: 64 * 1024,
-      verifyClient: (info, callback) => {
-        if (!this.authSecret) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Not Found");
+      });
+
+      this.wss = new WebSocketServer({
+        server: this.server,
+        maxPayload: 64 * 1024,
+        verifyClient: (info, callback) => {
+          if (!this.authSecret) {
+            callback(true);
+            return;
+          }
+          const authHeader = info.req.headers.authorization || "";
+          const match = authHeader.match(/^Bearer\s+(.+)$/i);
+          const token = match ? match[1].trim() : "";
+          if (!token || !constantTimeEqual(token, this.authSecret)) {
+            callback(false, 401, "Unauthorized");
+            return;
+          }
           callback(true);
-          return;
-        }
-        const authHeader = info.req.headers.authorization || "";
-        const match = authHeader.match(/^Bearer\s+(.+)$/i);
-        const token = match ? match[1].trim() : "";
-        if (!token || !constantTimeEqual(token, this.authSecret)) {
-          callback(false, 401, "Unauthorized");
-          return;
-        }
-        callback(true);
-      },
-    });
+        },
+      });
+    }
 
     this.wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
       this.handleConnection(ws, req);
@@ -159,6 +192,87 @@ export class StandaloneRelayServer {
     this.pruneInterval = setInterval(() => {
       this.pruneExpiredMessages();
     }, 60 * 60 * 1000);
+  }
+
+  /**
+   * Handles a WebSocket upgrade request from an external HTTP/Express server when `noServer: true`.
+   */
+  public handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+    if (this.authSecret) {
+      const authHeader = req.headers.authorization || "";
+      const match = authHeader.match(/^Bearer\s+(.+)$/i);
+      const token = match ? match[1].trim() : "";
+      if (!token || !constantTimeEqual(token, this.authSecret)) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+    }
+
+    this.wss.handleUpgrade(req, socket, head, (ws) => {
+      this.wss.emit("connection", ws, req);
+    });
+  }
+
+  /**
+   * Remote device revocation: notifies the target device with SESSION_REVOKED,
+   * closes its socket with code 4001, removes it, and notifies remaining sibling devices.
+   * Returns true if a live socket was closed, false otherwise.
+   */
+  public revokeDevice(userId: string, targetDeviceId: string): boolean {
+    const userDevices = this.connections.get(userId);
+    if (!userDevices) return false;
+
+    const targetWs = userDevices.get(targetDeviceId);
+    if (!targetWs) return false;
+
+    const now = Date.now();
+    this.sendFrame(targetWs, {
+      t: "SESSION_REVOKED",
+      device_id: targetDeviceId,
+      reason: "SESSION_REVOKED",
+      timestamp: now,
+    });
+    try {
+      targetWs.close(4001, "SESSION_REVOKED");
+    } catch {}
+
+    userDevices.delete(targetDeviceId);
+    if (userDevices.size === 0) {
+      this.connections.delete(userId);
+      this.broadcastPresence(userId, "offline");
+    } else {
+      for (const siblingWs of userDevices.values()) {
+        if (siblingWs.readyState === WebSocket.OPEN) {
+          this.sendFrame(siblingWs, {
+            t: "DEVICE_REVOKED_NOTICE",
+            device_id: targetDeviceId,
+            timestamp: now,
+          });
+        }
+      }
+    }
+    return true;
+  }
+
+  private emitSiblingDeviceUpdate(
+    userId: string,
+    deviceId: string,
+    online: boolean
+  ): void {
+    const userDevices = this.connections.get(userId);
+    if (!userDevices) return;
+    const now = Date.now();
+    for (const [otherDevId, siblingWs] of userDevices.entries()) {
+      if (otherDevId !== deviceId && siblingWs.readyState === WebSocket.OPEN) {
+        this.sendFrame(siblingWs, {
+          t: "DEVICE_SESSION_UPDATE",
+          device_id: deviceId,
+          online,
+          timestamp: now,
+        });
+      }
+    }
   }
 
   public getStats() {
@@ -175,8 +289,9 @@ export class StandaloneRelayServer {
     return {
       status: "online",
       name: "EdgeRelay Standalone Relay",
-      version: "1.0.0",
+      version: "1.1.0",
       protocol: "ERWP/1.0",
+      path: this.wsPath,
       uptimeSeconds: Math.floor((Date.now() - this.startTime) / 1000),
       onlineUsers: this.connections.size,
       onlineDevices: totalDevices,
@@ -185,14 +300,27 @@ export class StandaloneRelayServer {
     };
   }
 
-  private handleConnection(ws: WebSocket, req: http.IncomingMessage) {
+  private handleConnection(ws: ErwpWebSocket, req: http.IncomingMessage) {
     let clientId = "";
     let deviceId = "";
+    let upgradeSessionToken: string | undefined;
+    ws._erwp = { clientId: "", deviceId: "", authenticated: false };
 
     try {
       const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-      clientId = url.searchParams.get("client_id") || "";
-      deviceId = url.searchParams.get("device_id") || `dev_${Math.random().toString(36).substring(2, 7)}`;
+      const qClientId = url.searchParams.get("client_id") || "";
+      const qDeviceId =
+        url.searchParams.get("device_id") || `dev_${Math.random().toString(36).substring(2, 7)}`;
+      upgradeSessionToken = url.searchParams.get("session_token") || undefined;
+
+      // Only pre-populate clientId when requireAuth is false (defer until HELLO validates when requireAuth is true)
+      if (!this.requireAuth && qClientId) {
+        clientId = qClientId;
+        deviceId = qDeviceId;
+        ws._erwp = { clientId, deviceId, authenticated: false };
+      } else {
+        deviceId = qDeviceId;
+      }
     } catch {}
 
     ws.on("message", async (raw: unknown) => {
@@ -220,9 +348,39 @@ export class StandaloneRelayServer {
         }
 
         const packet = parsePacket(str);
+        if (packet.t === "HELLO") {
+          const hello = packet as HelloPacket;
+          const candidateToken = hello.session_token ?? hello.token ?? upgradeSessionToken;
+
+          if (this.verifyToken) {
+            if (candidateToken !== undefined) {
+              const ok = await this.verifyToken(candidateToken, hello.client_id, hello.device_id);
+              if (!ok) {
+                this.sendFrame(ws, {
+                  t: "ERROR",
+                  code: "UNAUTHORIZED",
+                  message: "Invalid session token",
+                });
+                ws.close(4001, "Unauthorized");
+                return;
+              }
+            } else if (this.requireAuth) {
+              this.sendFrame(ws, {
+                t: "ERROR",
+                code: "UNAUTHORIZED",
+                message: "Missing required session token",
+              });
+              ws.close(4001, "Unauthorized");
+              return;
+            }
+          }
+          ws._erwp = { clientId: hello.client_id, deviceId: hello.device_id, authenticated: true };
+        }
+
         this.handlePacket(ws, packet, (cId, dId) => {
           clientId = cId;
           deviceId = dId;
+          ws._erwp = { clientId: cId, deviceId: dId, authenticated: true };
         });
       } catch (err: any) {
         this.sendFrame(ws, {
@@ -241,6 +399,8 @@ export class StandaloneRelayServer {
           if (userDevices.size === 0) {
             this.connections.delete(clientId);
             this.broadcastPresence(clientId, "offline");
+          } else {
+            this.emitSiblingDeviceUpdate(clientId, deviceId, false);
           }
         }
       }
@@ -276,8 +436,25 @@ export class StandaloneRelayServer {
         // Instant drain of any uncollected offline messages
         this.drainMailbox(clientId, ws);
 
-        // Broadcast presence
+        // Broadcast presence & notify sibling devices
         this.broadcastPresence(clientId, "online");
+        this.emitSiblingDeviceUpdate(clientId, deviceId, true);
+        break;
+      }
+
+      case "REVOKE_DEVICE": {
+        const erwpWs = ws as ErwpWebSocket;
+        const senderId = erwpWs._erwp?.clientId || this.getClientIdBySocket(ws);
+        if (!senderId) {
+          this.sendFrame(ws, {
+            t: "ERROR",
+            code: "UNAUTHENTICATED",
+            message: "Must send HELLO before revoking a device",
+          });
+          return;
+        }
+        const revoke = packet as RevokeDevicePacket;
+        this.revokeDevice(senderId, revoke.target_device_id);
         break;
       }
 
@@ -625,8 +802,11 @@ export class StandaloneRelayServer {
   }
 
   public start(): Promise<void> {
+    if (this.noServer || !this.server) {
+      return Promise.resolve();
+    }
     return new Promise((resolve) => {
-      this.server.listen(this.port, "0.0.0.0", () => {
+      this.server!.listen(this.port, "0.0.0.0", () => {
         console.log(`⚡ EdgeRelay Standalone Server running on http://0.0.0.0:${this.port}`);
         console.log(`🔌 WebSocket Endpoint: ws://localhost:${this.port}`);
         console.log(`🩺 Health check: http://localhost:${this.port}/health`);
@@ -646,7 +826,11 @@ export class StandaloneRelayServer {
     if (this.pruneInterval) clearInterval(this.pruneInterval);
     return new Promise((resolve) => {
       this.wss.close(() => {
-        this.server.close(() => resolve());
+        if (this.server) {
+          this.server.close(() => resolve());
+        } else {
+          resolve();
+        }
       });
     });
   }

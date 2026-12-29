@@ -55,6 +55,20 @@ export type SafetyNumberChangedEvent = {
   newFingerprint: SafetyFingerprint;
 };
 export type SafetyNumberChangedListener = (event: SafetyNumberChangedEvent) => void;
+export type SessionRevokedListener = (event: {
+  deviceId?: string;
+  reason?: string;
+  timestamp: number;
+}) => void;
+export type DeviceRevokedNoticeListener = (event: {
+  deviceId: string;
+  timestamp: number;
+}) => void;
+export type DeviceSessionUpdateListener = (event: {
+  deviceId: string;
+  online: boolean;
+  timestamp: number;
+}) => void;
 export type GroupEventListener = (event: {
   groupId: string;
   event: "created" | "joined" | "left" | "dissolved";
@@ -87,6 +101,10 @@ export class EdgeRelayClient {
   private groupAckListeners: Set<GroupAckListener> = new Set();
   private groupEventListeners: Set<GroupEventListener> = new Set();
   private safetyNumberChangedListeners: Set<SafetyNumberChangedListener> = new Set();
+  private sessionRevokedListeners: Set<SessionRevokedListener> = new Set();
+  private deviceRevokedNoticeListeners: Set<DeviceRevokedNoticeListener> = new Set();
+  private deviceSessionUpdateListeners: Set<DeviceSessionUpdateListener> = new Set();
+  private peerOnlineMap: Map<string, boolean> = new Map();
   private identityKey: StoredIdentityKey | null = null;
   private peerIdentityKeys: Map<string, string> = new Map();
 
@@ -186,6 +204,38 @@ export class EdgeRelayClient {
   public onSafetyNumberChanged(listener: SafetyNumberChangedListener): () => void {
     this.safetyNumberChangedListeners.add(listener);
     return () => this.safetyNumberChangedListeners.delete(listener);
+  }
+
+  public onSessionRevoked(listener: SessionRevokedListener): () => void {
+    this.sessionRevokedListeners.add(listener);
+    return () => this.sessionRevokedListeners.delete(listener);
+  }
+
+  public onDeviceRevokedNotice(listener: DeviceRevokedNoticeListener): () => void {
+    this.deviceRevokedNoticeListeners.add(listener);
+    return () => this.deviceRevokedNoticeListeners.delete(listener);
+  }
+
+  public onDeviceSessionUpdate(listener: DeviceSessionUpdateListener): () => void {
+    this.deviceSessionUpdateListeners.add(listener);
+    return () => this.deviceSessionUpdateListeners.delete(listener);
+  }
+
+  /**
+   * Sends a remote device revocation request for another device belonging to this user.
+   */
+  public revokeDevice(targetDeviceId: string): void {
+    this.connection.send({
+      t: "REVOKE_DEVICE",
+      target_device_id: targetDeviceId,
+    });
+  }
+
+  /**
+   * Returns the latest known online presence status for a peer (from PRESENCE events).
+   */
+  public isPeerOnline(peerId: string): boolean {
+    return this.peerOnlineMap.get(peerId) === true;
   }
 
   /**
@@ -531,17 +581,48 @@ export class EdgeRelayClient {
           });
         }
         break;
+
+      case "SESSION_REVOKED":
+        for (const listener of this.sessionRevokedListeners) {
+          listener({
+            deviceId: packet.device_id,
+            reason: packet.reason,
+            timestamp: packet.timestamp,
+          });
+        }
+        break;
+
+      case "DEVICE_REVOKED_NOTICE":
+        for (const listener of this.deviceRevokedNoticeListeners) {
+          listener({
+            deviceId: packet.device_id,
+            timestamp: packet.timestamp,
+          });
+        }
+        break;
+
+      case "DEVICE_SESSION_UPDATE":
+        for (const listener of this.deviceSessionUpdateListeners) {
+          listener({
+            deviceId: packet.device_id,
+            online: packet.online,
+            timestamp: packet.timestamp,
+          });
+        }
+        break;
     }
   }
 
   private handlePresencePacket(packet: PresencePacket): void {
     if (packet.user_id && packet.status) {
+      this.peerOnlineMap.set(packet.user_id, packet.status === "online");
       for (const listener of this.presenceListeners) {
         listener({ userId: packet.user_id, status: packet.status });
       }
     }
     if (packet.online && typeof packet.online === "object") {
       for (const [uid, isOnline] of Object.entries(packet.online)) {
+        this.peerOnlineMap.set(uid, Boolean(isOnline));
         for (const listener of this.presenceListeners) {
           listener({ userId: uid, status: isOnline ? "online" : "offline" });
         }

@@ -1,6 +1,6 @@
 {
   "name": "@edgerelay/server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "EdgeRelay serverless broker using Cloudflare WebSocket Hibernation and Durable Object ephemeral mailboxes",
   "private": false,
   "type": "module",
@@ -61,7 +61,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@edgerelay/core": "^1.0.0",
+    "@edgerelay/core": "^1.1.0",
     "ws": "^8.18.0"
   }
 }

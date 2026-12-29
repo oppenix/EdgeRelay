@@ -219,6 +219,31 @@ export interface GroupInfoPacket {
   created_at: number;
 }
 
+export interface RevokeDevicePacket {
+  t: "REVOKE_DEVICE";
+  target_device_id: string;
+}
+
+export interface SessionRevokedPacket {
+  t: "SESSION_REVOKED";
+  device_id?: string;
+  reason?: string;
+  timestamp: number;
+}
+
+export interface DeviceRevokedNoticePacket {
+  t: "DEVICE_REVOKED_NOTICE";
+  device_id: string;
+  timestamp: number;
+}
+
+export interface DeviceSessionUpdatePacket {
+  t: "DEVICE_SESSION_UPDATE";
+  device_id: string;
+  online: boolean;
+  timestamp: number;
+}
+
 /**
  * Union of all valid ERWP/1.0 packets.
  */
@@ -234,6 +259,10 @@ export type ErwpPacket =
   | PingPacket
   | PongPacket
   | ErrorPacket
+  | RevokeDevicePacket
+  | SessionRevokedPacket
+  | DeviceRevokedNoticePacket
+  | DeviceSessionUpdatePacket
   | GroupCreatePacket
   | GroupJoinPacket
   | GroupLeavePacket

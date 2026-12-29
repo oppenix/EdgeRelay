@@ -44,12 +44,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/preamruthish/EdgeRelay.git",
+    "url": "https://github.com/oppenix/EdgeRelay.git",
     "directory": "packages/server"
   },
-  "homepage": "https://github.com/preamruthish/EdgeRelay#readme",
+  "homepage": "https://github.com/oppenix/EdgeRelay#readme",
   "bugs": {
-    "url": "https://github.com/preamruthish/EdgeRelay/issues"
+    "url": "https://github.com/oppenix/EdgeRelay/issues"
   },
   "publishConfig": {
     "access": "public"

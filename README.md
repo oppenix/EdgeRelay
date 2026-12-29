@@ -290,7 +290,7 @@ Found a vulnerability? Please report it privately. See [SECURITY.md](./SECURITY.
 - [ ] One-click "Deploy to Cloudflare" button
 - [ ] External security review of the encryption layer
 
-Have an idea? [Open an issue](https://github.com/preamruthish/EdgeRelay/issues).
+Have an idea? [Open an issue](https://github.com/oppenix/EdgeRelay/issues).
 
 ---
 
@@ -316,7 +316,7 @@ Have an idea? [Open an issue](https://github.com/preamruthish/EdgeRelay/issues).
 Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and the [Code of Conduct](./CODE_OF_CONDUCT.md), and open an issue before starting large changes.
 
 ```bash
-git clone https://github.com/preamruthish/EdgeRelay.git
+git clone https://github.com/oppenix/EdgeRelay.git
 cd EdgeRelay
 npm ci
 npm test

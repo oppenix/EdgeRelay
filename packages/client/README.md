@@ -1,6 +1,6 @@
 # @edgerelay/client
 
-Universal resilient client SDK for [EdgeRelay](https://github.com/preamruthish/EdgeRelay) with auto-reconnecting WebSockets, local-first IndexedDB storage, persistent non-extractable identity keys, TOFU safety fingerprints, group messaging, and opportunistic WebRTC P2P DataChannels.
+Universal resilient client SDK for [EdgeRelay](https://github.com/oppenix/EdgeRelay) with auto-reconnecting WebSockets, local-first IndexedDB storage, persistent non-extractable identity keys, TOFU safety fingerprints, group messaging, and opportunistic WebRTC P2P DataChannels.
 
 ## Install
 
@@ -26,7 +26,7 @@ await client.sendMessage("bob", "Hello Bob!");
 
 ## Documentation
 
-See the main repository: https://github.com/preamruthish/EdgeRelay
+See the main repository: https://github.com/oppenix/EdgeRelay
 
 ## License
 

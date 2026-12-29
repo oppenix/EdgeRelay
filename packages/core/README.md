@@ -1,6 +1,6 @@
 # @edgerelay/core
 
-Core protocol definitions (`ERWP/1.0` + `ERWP-GROUP/0.1`), wire framing, WebCrypto Double Ratchet encryption, and 60-digit safety fingerprints for [EdgeRelay](https://github.com/preamruthish/EdgeRelay).
+Core protocol definitions (`ERWP/1.0` + `ERWP-GROUP/0.1`), wire framing, WebCrypto Double Ratchet encryption, and 60-digit safety fingerprints for [EdgeRelay](https://github.com/oppenix/EdgeRelay).
 
 ## Install
 
@@ -20,7 +20,7 @@ const packet = parsePacket(
 
 ## Documentation
 
-See the main repository: https://github.com/preamruthish/EdgeRelay
+See the main repository: https://github.com/oppenix/EdgeRelay
 
 ## License
 

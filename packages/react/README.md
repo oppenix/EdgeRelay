@@ -1,6 +1,6 @@
 # @edgerelay/react
 
-Declarative React hooks and context provider (`EdgeRelayProvider`, `useEdgeRelay`, `useChat`, `useGroupChat`, `usePresence`, `useP2PChannel`) for [EdgeRelay](https://github.com/preamruthish/EdgeRelay).
+Declarative React hooks and context provider (`EdgeRelayProvider`, `useEdgeRelay`, `useChat`, `useGroupChat`, `usePresence`, `useP2PChannel`) for [EdgeRelay](https://github.com/oppenix/EdgeRelay).
 
 ## Install
 
@@ -34,7 +34,7 @@ function Chat() {
 
 ## Documentation
 
-See the main repository: https://github.com/preamruthish/EdgeRelay
+See the main repository: https://github.com/oppenix/EdgeRelay
 
 ## License
 

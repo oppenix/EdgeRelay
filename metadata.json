@@ -1,5 +1,0 @@
-{
-  "name": "EdgeRelay — E2EE Protocol Simulator & Relay",
-  "description": "Serverless real-time E2EE messaging protocol (ERWP/1.0) with Signal Double Ratchet encryption and zero-knowledge ephemeral mailboxes.",
-  "requestFramePermissions": []
-}

@@ -1,111 +1,193 @@
 <div align="center">
 
+<!-- Optional: add a banner at assets/banner.png (1280x640) and uncomment
+<img src="./assets/banner.png" alt="EdgeRelay" width="100%" />
+-->
+
 # ⚡ EdgeRelay
 
-### WhatsApp speed. Signal privacy. Pusher simplicity.
-**100% Serverless Real-Time Messaging at $0/month.**
+### Serverless, end-to-end encrypted messaging for the edge
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Protocol: ERWP/1.0](https://img.shields.io/badge/Protocol-ERWP%2F1.0-emerald.svg)](./edgerelay_architecture_spec.md)
-[![Edge: Cloudflare Workers](https://img.shields.io/badge/Edge-Cloudflare%20Workers-orange.svg)](https://workers.cloudflare.com/)
-[![E2EE: Double Ratchet](https://img.shields.io/badge/E2EE-Double%20Ratchet-purple.svg)](./edgerelay_architecture_spec.md)
+*Add real-time chat to your app without running a chat server.*
 
-<p align="center">
-  <a href="#-the-4-architectural-breakthroughs">Breakthroughs</a> •
-  <a href="#-architecture--protocol-flow">Architecture</a> •
-  <a href="#-quickstart">Quickstart</a> •
-  <a href="#-monorepo-structure">Monorepo</a> •
-  <a href="#-roadmap">Roadmap</a> •
-  <a href="./edgerelay_architecture_spec.md">Full Architecture Spec</a> •
-  <a href="./IMPLEMENTATION_PLAN.md">Master Plan</a> •
-  <a href="./PREAM_PLAN.md">Pream's Plan</a> •
-  <a href="./JANARDHAN_PLAN.md">Janardhan's Plan</a> •
-  <a href="./COLLABORATION_TASKS.md">Team Tasks</a>
-</p>
+<br />
+
+[![npm core](https://img.shields.io/npm/v/@edgerelay/core?style=for-the-badge&logo=npm&label=core)](https://www.npmjs.com/package/@edgerelay/core)
+[![npm react](https://img.shields.io/npm/v/@edgerelay/react?style=for-the-badge&logo=npm&label=react)](https://www.npmjs.com/package/@edgerelay/react)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
+[![Protocol](https://img.shields.io/badge/Protocol-ERWP%2F1.0-10b981?style=for-the-badge)](./docs/protocol.md)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+
+<br />
+
+[**Features**](#-features) · [**How it works**](#-how-it-works) · [**Quickstart**](#-quickstart) · [**Self-hosting**](#-self-hosting) · [**Packages**](#-packages) · [**Security**](#-security) · [**Docs**](#-documentation)
+
+<br />
+
+Built by [**ShiftTools**](https://shifttools.in) & [**NexaTools**](https://nexatools.in)  ·  🟢 In production at [**Kerlis**](https://kerlis.shifttools.in)
 
 </div>
 
----
-
-## 📌 Executive Summary
-
-Any developer looking to add real-time messaging to an app faces an agonizing choice:
-- **Centralized VPS (Node.js / Erlang)**: $10–$50/mo minimum hosting, idle connection RAM bloat, manual server maintenance.
-- **Pure P2P (WebRTC)**: Fragile on mobile, drains battery, fails completely when a peer is offline.
-- **Commercial BaaS (Pusher / Ably / PubNub)**: Extreme vendor lock-in, proprietary protocols, and bills skyrocketing into $50–$500/mo.
-
-**EdgeRelay is the open-source, serverless antidote.**
-
-It combines **Edge WebSocket Hibernation**, **Ephemeral Zero-Knowledge Mailboxes**, and **Local-First Client Storage** to deliver instant messaging at scale with **zero permanent database costs** and **zero server maintenance** — supporting up to **50,000 active users 100% free**.
+<br />
 
 ---
 
-## 🚀 The 4 Architectural Breakthroughs
+## 🧭 What is EdgeRelay?
 
-### 1. Edge WebSocket Hibernation (Zero Idle Compute Cost)
-* Built natively on the **Cloudflare Workers WebSocket Hibernation API**.
-* When connections sit idle, the edge server uses **0 CPU and 0 RAM**.
-* When a message packet arrives, the edge wakes up in **<3ms**, routes the packet, and immediately goes back to sleep.
+EdgeRelay is an open-source toolkit for **real-time, end-to-end encrypted messaging**. Deploy a tiny relay to Cloudflare Workers (or run a standalone Node.js relay anywhere), then use the client SDK and React hooks in your frontend.
 
-### 2. Zero-Knowledge Ephemeral Store-and-Forward
-* **The server never stores chat history.**
-  * **Peer Online**: Directly streamed through edge RAM from socket to socket in **<30ms** (0 database reads or writes).
-  * **Peer Offline**: Stored in an ephemeral queue with a strict 7-day Time-to-Live (TTL).
-  * **On Reconnect**: Instant dump to recipient, and upon receiving an `ACK` receipt, the server **immediately purges the envelope**.
-* All persistent history lives purely in the user's local device (**IndexedDB** on web, **SQLite** on mobile).
+The relay is a **blind postman**. It routes encrypted envelopes and holds undelivered ones for a short time. It never stores chat history and cannot read your messages.
 
-### 3. Signal-Grade End-to-End Encryption (E2EE)
-* The edge server operates strictly as a **blind postman**.
-* Every message envelope is secured using the **Double Ratchet Algorithm** (via standard WebCrypto API):
-  * **Forward Secrecy**: Past messages remain encrypted even if a key is compromised.
-  * **Post-Compromise Security**: Self-heals on the next message exchange.
+<table>
+<tr>
+<td width="33%" valign="top">
 
-### 4. Hybrid Auto-Upgrade (P2P Media Escalation)
-* Text, audio notes, read receipts, and typing indicators stream over resilient WebSocket.
-* Heavy media (>10MB) and audio/video calls automatically negotiate WebRTC ICE candidates through the WebSocket and escalate to **direct peer-to-peer data channels**, bypassing the server completely.
+**🔐 Private by design**
+
+Messages are encrypted on the device with the Double Ratchet. The server only ever sees ciphertext.
+
+</td>
+<td width="33%" valign="top">
+
+**💸 Built to be cheap**
+
+Designed to minimize compute and storage by hibernating idle sockets on Workers, with no database write when both peers are online.
+
+</td>
+<td width="33%" valign="top">
+
+**🏠 Yours to host**
+
+No vendor lock-in. Run it on Cloudflare, a VPS, Render, or your own laptop.
+
+</td>
+</tr>
+</table>
 
 ---
 
-## 📐 Architecture & Protocol Flow
+## ✨ Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔒 Security
+- **Double Ratchet E2EE** on the WebCrypto API (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
+- **Forward secrecy** and **post-compromise security**
+- **Safety fingerprints** from persistent non-extractable identity keys, with a `safetyNumberChanged` warning if a contact's key changes
+- **Optional `AUTH_SECRET`** to lock down your relay
+- **Per-client token-bucket rate limiting**
+
+</td>
+<td width="50%" valign="top">
+
+### ⚡ Messaging
+- **Instant delivery** over WebSockets (64 KB max frame size)
+- **Delivery and read receipts** (✓ ✓✓ blue ✓✓)
+- **Typing indicators and presence**
+- **Group chat** support (`ERWP-GROUP/0.1`)
+- **Offline delivery** through a 7-day ephemeral mailbox
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🧱 Architecture
+- **WebSocket Hibernation**: idle sockets hibernate on Cloudflare Workers
+- **Zero-knowledge store-and-forward**: purged on acknowledgment
+- **Local-first history** in IndexedDB (in-memory fallback in Node.js)
+- **Two hosting modes**: Cloudflare Worker or standalone Node.js
+
+</td>
+<td width="50%" valign="top">
+
+### 🧑‍💻 Developer experience
+- **React hooks**: `useChat`, `usePresence`, `useGroupChat`, `useP2PChannel`
+- **TypeScript-first** with built `dist/` JS and `.d.ts` definitions
+- **WebRTC P2P channels**: large files and binary data go direct over DataChannels
+- **Interactive web demo** with a live protocol inspector
+
+</td>
+</tr>
+</table>
+
+---
+
+## 🔬 How it works
+
+```mermaid
+flowchart LR
+    A["👤 Alice<br/>(encrypts on device)"] -- "encrypted envelope" --> R{{"⚡ EdgeRelay<br/>blind postman"}}
+    R -- "online: direct stream" --> B["👤 Bob<br/>(decrypts on device)"]
+    R -. "offline: hold up to 7 days" .-> M[("📬 Ephemeral<br/>mailbox")]
+    M -. "on reconnect, then delete" .-> B
+    A <-. "large files / data: WebRTC P2P" .-> B
+```
+
+| Situation | What happens |
+| :--- | :--- |
+| 🟢 **Recipient online** | The envelope is routed straight from socket to socket. No database write. |
+| 🟡 **Recipient offline** | The encrypted envelope waits in a mailbox with a **7-day TTL**. |
+| ✅ **Delivered** | Once the recipient acknowledges it, the envelope is **deleted**. |
+| 📁 **Large files / data** | Negotiated via `SIGNAL_RTC` through the relay, then sent **peer-to-peer** over a WebRTC DataChannel (WebSocket frames cap at 64 KB). |
+
+<details>
+<summary><b>📨 See the full message flow (sequence diagram)</b></summary>
+
+<br />
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Alice as Alice (Client A)
-    participant Edge as EdgeRelay Broker (Edge Worker)
-    participant Mailbox as Ephemeral Mailbox (7-Day TTL)
+    participant Edge as EdgeRelay Broker
+    participant Mailbox as Ephemeral Mailbox (7-day TTL)
     actor Bob as Bob (Client B)
 
     Alice->>Edge: HELLO { client_id, device_id }
     Edge-->>Alice: READY { heartbeat_interval: 30 }
 
-    Note over Alice, Bob: Bob is Offline
+    Note over Alice, Bob: Bob is offline
     Alice->>Edge: SEND { to: "bob", mid: "m_101", payload: E2EE_CIPHER }
-    Edge-->>Alice: ACK { mid: "m_101", status: "stored" } (Single Tick)
+    Edge-->>Alice: ACK { mid: "m_101", status: "stored" }
     Edge->>Mailbox: PUT { recipient: "bob", mid: "m_101", ttl: 604800 }
 
     Note over Bob: Bob connects
     Bob->>Edge: HELLO { client_id: "bob", device_id }
     Edge->>Mailbox: DRAIN { recipient: "bob" }
     Mailbox-->>Edge: [ ENVELOPE { mid: "m_101", ... } ]
-    Edge->>Bob: DELIVER { mid: "m_101", data: E2EE_CIPHER }
-    Bob->>Edge: ACK { mid: "m_101", status: "delivered" } (Double Tick)
+    Edge->>Bob: DELIVER { mid: "m_101", payload: E2EE_CIPHER }
+    Bob->>Edge: ACK { mid: "m_101", status: "delivered" }
     Edge->>Mailbox: DELETE { mid: "m_101" }
     Edge->>Alice: ACK { mid: "m_101", status: "delivered" }
 
     Note over Bob: Bob reads the chat
-    Bob->>Edge: ACK { mid: "m_101", status: "read" } (Blue Tick)
+    Bob->>Edge: ACK { mid: "m_101", status: "read" }
     Edge->>Alice: ACK { mid: "m_101", status: "read" }
 ```
 
+The full protocol (`ERWP/1.0` & `ERWP-GROUP/0.1`) is documented in [docs/protocol.md](./docs/protocol.md).
+
+</details>
+
 ---
 
-## ⚡ 60-Second Quickstart
+## 🚀 Quickstart
+
+**1. Install**
+
+```bash
+npm install @edgerelay/react @edgerelay/client @edgerelay/core
+```
+
+**2. Add the provider and a chat screen**
 
 ```tsx
 import { EdgeRelayProvider, useChat } from '@edgerelay/react';
 
-// 1. Wrap your application with the provider
 export function App() {
   return (
     <EdgeRelayProvider endpoint="wss://relay.yourdomain.workers.dev">
@@ -114,115 +196,147 @@ export function App() {
   );
 }
 
-// 2. Chat with 3 lines of code
 export function ChatScreen() {
   const { messages, sendMessage, status, isTyping } = useChat({ withUserId: 'bob' });
 
   return (
     <div>
-      <div className="status">Status: {status}</div>
-      <div className="messages">
-        {messages.map((m) => (
-          <div key={m.id} className={m.isSelf ? 'outgoing' : 'incoming'}>
-            <p>{m.text}</p>
-            <span>{m.status === 'read' ? '✓✓ (Read)' : m.status === 'delivered' ? '✓✓' : '✓'}</span>
-          </div>
-        ))}
-      </div>
-      {isTyping && <div className="typing">Bob is typing...</div>}
+      <div>Status: {status}</div>
+
+      {messages.map((m) => (
+        <div key={m.id} className={m.isSelf ? 'outgoing' : 'incoming'}>
+          <p>{m.text}</p>
+          <span>{m.status === 'read' ? '✓✓ (Read)' : m.status === 'delivered' ? '✓✓' : '✓'}</span>
+        </div>
+      ))}
+
+      {isTyping && <div>Bob is typing...</div>}
       <button onClick={() => sendMessage({ text: 'Hey Bob!' })}>Send</button>
     </div>
   );
 }
 ```
 
-### 🖥️ Zero-Card Standalone Relay (Node.js)
+**3. Run a relay**: see [Self-hosting](#-self-hosting) below or [docs/getting-started.md](./docs/getting-started.md).
 
-If you don't want to use Cloudflare or don't have a credit card for Durable Objects, run our ultra-lightweight standalone relay (runs 24/7 free on Hugging Face Spaces, Render, or any VPS/local machine):
+---
+
+## 🏠 Self-hosting
+
+EdgeRelay is self-hosted. There is **no shared public relay**: you run your own and you control your data.
+
+| | ☁️ Cloudflare Worker | 🖥️ Standalone Node.js |
+| :--- | :--- | :--- |
+| **Best for** | Global edge, hibernating sockets | Quick start, no card needed |
+| **Runs on** | Cloudflare Workers + Durable Objects | Any VPS, Render, Hugging Face Spaces, your laptop |
+| **Setup** | Deploy with `wrangler` | `npm run standalone` |
+| **Guide** | [docs/deploy-cloudflare.md](./docs/deploy-cloudflare.md) | [docs/deploy-standalone.md](./docs/deploy-standalone.md) |
+
+**Standalone relay**
 
 ```bash
-# Run from repository root (starts on port 3000 by default)
+# From the repository root (default port 3000)
 npm run standalone
 
-# Recommended for public deployments: set AUTH_SECRET and PORT
-PORT=9000 AUTH_SECRET=your-strong-random-secret npm run standalone
+# Custom port
+PORT=9000 npm run standalone
+
+# Protect the relay with a secret (Authorization: Bearer header)
+AUTH_SECRET=your-long-random-secret npm run standalone
 ```
-* **Memory footprint**: ~25MB RAM
-* **Card requirement**: **$0 / No card needed**
-* **Features**: Full ERWP/1.0 + ERWP-GROUP/0.1 protocol, fast-path RAM routing, 7-day ephemeral mailbox store-and-forward, shared token-bucket rate limiting, and `AUTH_SECRET` enforcement via `Authorization: Bearer <secret>`.
+
+> [!IMPORTANT]
+> **You host it, you are responsible for it.** If your relay is reachable from the public internet, set `AUTH_SECRET`.
+
+> [!NOTE]
+> The Cloudflare Worker uses Durable Objects. Check Cloudflare's current plan requirements and limits before deploying.
 
 ---
 
-## 🛠️ Self-Hosting & Security
+## 📦 Packages
 
-> **You host it, you are responsible for it. Set `AUTH_SECRET` if your relay is public.**
-
-EdgeRelay is 100% open-source and self-hosted; there is no centralized EdgeRelay cloud.
-
-### Option A: Cloudflare Worker + Durable Objects
-```bash
-cd packages/server
-npx wrangler secret put AUTH_SECRET
-npm run deploy
-```
-Set `ALLOWED_ORIGINS` in `wrangler.toml` to restrict browser origins in production.
-
-### Option B: Standalone Node.js Relay
-```bash
-PORT=8787 AUTH_SECRET="$(openssl rand -hex 32)" npm run standalone
-```
-- **`AUTH_SECRET` behavior**:
-  - When **set**, `StandaloneRelayServer` requires `Authorization: Bearer <secret>` on the WebSocket upgrade request and compares it in constant time. Query-string tokens (`?token=...`) are **rejected** on the standalone server to prevent leaking secrets in proxy/access logs.
-  - On the **Cloudflare Worker**, `?token=` is currently still accepted alongside `Authorization: Bearer <secret>` for browser WebSocket compatibility (browsers cannot set custom `Authorization` headers during WebSocket upgrade). If you use `?token=` on a Worker:
-    - Use a **long, cryptographically random secret** (e.g., `openssl rand -hex 32` — at least 256 bits).
-    - **Rotate** `AUTH_SECRET` periodically and immediately if you suspect exposure.
-    - **Do not log full request URLs** in proxies, Workers logs, analytics, or error trackers.
-  - When **unset**, the relay stays open for local development and prints a startup warning.
-- **Cryptography audit disclaimer**: EdgeRelay's protocol (`ERWP/1.0`) and Double Ratchet implementation have **not been independently audited by a third-party security firm**. Use at your own risk and evaluate thoroughly before deploying for high-stakes or regulated workloads.
-- **Rate limiting**: Both the Cloudflare Worker and standalone server share `TokenBucketRateLimiter` (`packages/server/src/rate-limiter.ts`). Excess frames receive `ERROR { code: "RATE_LIMITED" }` and recover automatically after the refill window.
-- **Protocol auth field names**: The canonical `HELLO` authentication field is `session_token`. For backward compatibility, both `parsePacket` (`@edgerelay/core`) and `parseInboundPacket` (`@edgerelay/server`) accept both `session_token` and the legacy `token` field on receive. (Existing clients currently transmit `token` on the wire so older relays keep working.)
-- **Identity keys & Safety Fingerprints**: On first run, each client generates a persistent **non-extractable** ECDH P-256 identity key pair stored in IndexedDB (`identities` store, DB schema v2). `getSafetyFingerprint(peerId)` derives the 60-digit safety number **strictly** from both peers' long-term identity public keys (never from ephemeral ratchet keys or `rk`). Subscribe to `client.onSafetyNumberChanged(event)` to alert users on TOFU key changes.
-
-See [SECURITY.md](./SECURITY.md) for private vulnerability reporting.
-
----
-
-## 📦 Monorepo Packages
-
-| Package | Description | Status |
+| Package | What it does | npm |
 | :--- | :--- | :--- |
-| [`@edgerelay/core`](./packages/core) | Protocol schemas (`ERWP/1.0` + `ERWP-GROUP/0.1`), WebCrypto Double Ratchet, 60-digit safety fingerprints, framing | Complete |
-| [`@edgerelay/server`](./packages/server) | Cloudflare Worker edge broker with WebSocket Hibernation, Ephemeral Mailbox, Group Fan-Out & Standalone Node.js Relay | Complete |
-| [`@edgerelay/client`](./packages/client) | Resilient universal client SDK (IndexedDB/Memory local-first storage, WebRTC P2P signaling & chunked file transfer) | Complete |
-| [`@edgerelay/react`](./packages/react) | React hooks & context providers (`useChat`, `useGroupChat`, `usePresence`, `useP2PChannel`, `useEdgeRelay`) | Complete |
-| [`examples/web-demo`](./examples/web-demo) | Interactive dual-pane web demo with live Double Ratchet encryption & protocol inspector | Complete |
+| 🧩 [`@edgerelay/core`](./packages/core) | Protocol schemas (`ERWP/1.0`), Double Ratchet, framing | [![npm](https://img.shields.io/npm/v/@edgerelay/core?logo=npm)](https://www.npmjs.com/package/@edgerelay/core) |
+| 🛰️ [`@edgerelay/server`](./packages/server) | Cloudflare Worker broker and standalone Node relay, with ephemeral mailbox | [![npm](https://img.shields.io/npm/v/@edgerelay/server?logo=npm)](https://www.npmjs.com/package/@edgerelay/server) |
+| 📱 [`@edgerelay/client`](./packages/client) | Client SDK: IndexedDB storage, reconnects, WebRTC signaling | [![npm](https://img.shields.io/npm/v/@edgerelay/client?logo=npm)](https://www.npmjs.com/package/@edgerelay/client) |
+| ⚛️ [`@edgerelay/react`](./packages/react) | React provider and hooks | [![npm](https://img.shields.io/npm/v/@edgerelay/react?logo=npm)](https://www.npmjs.com/package/@edgerelay/react) |
+| 🎮 [`examples/web-demo`](./examples/web-demo) | Interactive dual-pane demo with a live protocol inspector | not published |
 
 ---
 
-## 📊 Economics: Free-Tier Quota Comparison
+## 🛡️ Security
 
-| Metric | Traditional Server (Node/Go) | EdgeRelay Architecture | Cloudflare Free Allowance |
-| :--- | :--- | :--- | :--- |
-| **Idle Sockets** | 10k connections = ~2GB RAM ($20/mo) | **$0.00** (Hibernation) | Unlimited hibernated connections |
-| **Daily DB Writes** | 100k messages = 100k DB writes | **0 DB writes** (RAM stream) | 100k writes / day (only for offline queues) |
-| **Media Egress** | Heavy egress bills ($0.09/GB) | **$0.00** (WebRTC P2P direct) | Unlimited edge network egress |
-| **Cold Starts** | 30s-60s on free tiers | **<5ms globally** | 10ms CPU time / request |
+| | |
+| :--- | :--- |
+| 🔐 **End-to-end encrypted** | The relay sees only ciphertext and routing metadata (who talks to whom, and when). |
+| 🔑 **`AUTH_SECRET`** | When set, only clients with a valid token can connect. When unset, the standalone relay is open and prints a startup warning (the Worker does not print a startup warning). |
+| 🚦 **Rate limiting** | Per-client token-bucket limiting on both the Worker and the standalone server. |
 
----
+> [!WARNING]
+> **Not independently audited.** The protocol and Double Ratchet implementation have **not been reviewed by an external security auditor**. Use it at your own risk.
 
-## 🗺️ Roadmap & Implementation
+> [!NOTE]
+> **Token in the URL (Worker).** Browsers cannot set custom headers on a WebSocket, so the Worker also accepts the token as a `?token=` query parameter (standalone rejects `?token=`). Use a long random secret, rotate it if it leaks, and avoid logging full request URLs.
 
-See our complete [Architecture Specification](./edgerelay_architecture_spec.md) and detailed [Implementation Plan](./IMPLEMENTATION_PLAN.md).
-
-- [x] **Phase 1**: Monorepo setup, `@edgerelay/core` protocol framing (`ERWP/1.0` + `ERWP-GROUP/0.1`), WebCrypto Double Ratchet & safety fingerprints.
-- [x] **Phase 2**: `@edgerelay/server` Cloudflare Worker broker with WebSocket Hibernation, Durable Object Mailbox, Group Broadcast Engine & zero-card standalone Node.js relay.
-- [x] **Phase 3**: `@edgerelay/client` universal SDK with IndexedDB/Memory storage and WebRTC P2P auto-escalation.
-- [x] **Phase 4**: `@edgerelay/react` context provider and hooks (`useChat`, `useGroupChat`, `usePresence`, `useP2PChannel`).
-- [x] **Phase 5**: Interactive web demo (`examples/web-demo`) with live protocol inspector.
-- [ ] **Phase 6**: Open-source launch, npm publish, and 1-Click Cloudflare deploy.
+Found a vulnerability? Please report it privately. See [SECURITY.md](./SECURITY.md).
 
 ---
 
-## 📄 License
+## 🗺️ Roadmap
 
-EdgeRelay is licensed under the [MIT License](./LICENSE).
+- [ ] Move Worker authentication into the `HELLO` frame, so no secrets travel in URLs
+- [ ] Switch clients to send `session_token` (servers already accept both names)
+- [ ] One-click "Deploy to Cloudflare" button
+- [ ] External security review of the encryption layer
+
+Have an idea? [Open an issue](https://github.com/preamruthish/EdgeRelay/issues).
+
+---
+
+## 📚 Documentation
+
+| | |
+| :--- | :--- |
+| 🚀 [Getting started](./docs/getting-started.md) | Install published packages, run a relay, and send a message |
+| ☁️ [Deploy: Cloudflare Worker](./docs/deploy-cloudflare.md) | `wrangler.toml`, Durable Object bindings, `AUTH_SECRET`, open mode |
+| 🖥️ [Deploy: Standalone Node.js](./docs/deploy-standalone.md) | Env vars, `/health`, rate limits, mailbox, Docker, hosting notes |
+| 📱 [Client SDK API](./docs/client-api.md) | Every export of `@edgerelay/client`, storage adapters, events, limits |
+| ⚛️ [React hooks](./docs/react-hooks.md) | Every export of `@edgerelay/react` with type-checked examples |
+| 🛡️ [Security model](./docs/security-model.md) | Primitives, threat model, TOFU, `AUTH_SECRET`, known limitations |
+| 📐 [Protocol spec (`ERWP/1.0`)](./docs/protocol.md) | Implemented wire frames, `ERWP-GROUP/0.1`, field details |
+| ❓ [FAQ](./docs/faq.md) | Offline delivery, multi-device, groups, file sizes, rotation, more |
+| 🔒 [Security policy](./SECURITY.md) | How to report vulnerabilities |
+| 🤝 [Contributing guide](./CONTRIBUTING.md) | How to set up, test and submit changes |
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and the [Code of Conduct](./CODE_OF_CONDUCT.md), and open an issue before starting large changes.
+
+```bash
+git clone https://github.com/preamruthish/EdgeRelay.git
+cd EdgeRelay
+npm ci
+npm test
+```
+
+---
+
+## 🌐 Used in production
+
+EdgeRelay powers [**Kerlis**](https://kerlis.shifttools.in), a messaging app by [ShiftTools](https://shifttools.in).
+It is maintained by the team behind [ShiftTools](https://shifttools.in) and [NexaTools](https://nexatools.in).
+
+---
+
+<div align="center">
+
+**[MIT](./LICENSE)** licensed
+
+⚡ Made by [ShiftTools](https://shifttools.in) · [NexaTools](https://nexatools.in) · [Kerlis](https://kerlis.shifttools.in)
+
+⭐ *If EdgeRelay helps you, give it a star. It helps others find it.*
+
+</div>
